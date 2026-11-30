@@ -10,7 +10,7 @@ import { phraseKey } from './search-phrases.ts';
 import { policyHash } from './phrase-policy.ts';
 
 type Button = (action: string, label: string, primary?: boolean, extra?: string) => string;
-type Consent = (name: string, text: string) => string;
+type Consent = (name: string, text: string, value?: string) => string;
 type TextField = (name: 'title' | 'adText', hint: string, required: boolean) => string;
 
 function phraseField(name: 'phrases' | 'negatives', label: string, hint: string, placeholder: string, values: string[], error?: string) {
@@ -81,16 +81,21 @@ export function renderAdStep(view: PreparationView, direct: DirectView | undefin
   const result = current ? current.status === 'running' ? 'Подбор начат. Проверьте сохранённое состояние.' : current.status === 'stopped' ? 'Подбор прерван'
     : candidates.length ? 'Подбор завершён' : 'Подбор завершён без подходящих фраз' : run ? 'Прежний подбор относится к другим условиям' : '';
   const wording = view.wordingVariants, wordingAttempt = view.wordingRun?.attempts[0];
+  const rejected = wordingAttempt?.status === 'rejected';
+  const requestWording = (label: string) => check('wordingConsent', 'Разрешаю до двух платных запросов к DeepSeek. Первый подготовит объявления, второй сверит тексты с описанием бизнеса.', 'generate-and-review')
+    + post('wording', label, false, ' formnovalidate');
   const variants = !p.guided ? '' : `<details class="wording-card"${wording || wordingAttempt ? ' open' : ''}><summary>Варианты текста с ИИ</summary>
-    ${wording ? `<p>Черновики ИИ. Перед сохранением проверьте формулировки, цифры и условия.</p>
+    ${wording ? `<p>${wording.length === 1 ? 'Один вариант прошёл проверку.' : 'Два варианта прошли проверку.'} Перед сохранением проверьте формулировки, цифры и условия.</p>
       <input type="hidden" name="wordingRun" value="${e(view.wordingRun!.id)}"><ul class="wording-variants">${wording.map((item, index) => `<li>
       <strong>${e(item.title)}</strong><p>${e(item.adText)}</p>
       <details><summary>Исходные факты</summary>${item.evidence.map(q => `<blockquote>${e(q)}</blockquote>`).join('')}</details>
       <button class="secondary" type="submit" name="variant" value="${index}" formaction="/preparation/use-wording" formnovalidate>Использовать вариант ${index + 1}</button></li>`).join('')}</ul>`
       : wordingAttempt ? `<p role="status">${wordingAttempt.status === 'pending' ? 'Ожидается ответ DeepSeek. Проверьте позже; текст можно заполнить вручную.' : e(wordingAttempt.error ?? 'Ответ не подтверждён. Продолжите вручную.')}</p>
-        ${wordingAttempt.status === 'pending' ? `<a class="inline-link" href="${campaignHref}">Проверить состояние</a>` : ''}`
-      : view.wordingAvailable ? `<p>DeepSeek предложит два объявления по описанию бизнеса. Варианты сохраняются в кампании.</p>
-        ${check('wordingConsent', 'Разрешаю один платный запрос к DeepSeek с описанием бизнеса.')}${post('wording', 'Подготовить варианты', false, ' formnovalidate')}`
+        ${wordingAttempt.status === 'pending' ? `<a class="inline-link" href="${campaignHref}">Проверить состояние</a>` : ''}
+        ${rejected ? `<p>Добавьте в описание конкретный товар или условие заказа. Можно также ввести объявление вручную.</p>
+          ${post('back', 'Дополнить описание', false, ' name="step" value="1" formnovalidate')}
+          ${view.wordingAvailable ? `<input type="hidden" name="retryWordingRun" value="${e(view.wordingRun!.id)}">${requestWording('Запросить ещё раз')}` : ''}` : ''}`
+      : view.wordingAvailable ? `<p>DeepSeek подготовит до двух вариантов по описанию бизнеса.</p>${requestWording('Подготовить варианты')}`
       : '<p>ИИ помощник недоступен для этого кабинета.</p><p>Используйте текст из описания или напишите свой.</p>'}
     </details>`;
   const openPhrases = !selected.length || manual.length > 0 || current?.status === 'stopped' || (complete && !candidates.length);

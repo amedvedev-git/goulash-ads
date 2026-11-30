@@ -37,7 +37,7 @@ export type CampaignPlan = { schemaVersion: 1; id: string; campaignId?: string; 
   targeting: { type: 'search'; region: string; regionId?: string; audience: string }; phrases: string[]; negatives: string[];
   phraseSource: 'strategy' | 'manual' | 'legacy'; strategyRunId?: string;
   dependencies: { profile: string; research?: string; judgment?: string; selection: string } };
-export type Attempt = { id: string; kind: 'profile' | 'wordstat' | 'judge' | 'wording'; input: unknown; at: string; finishedAt?: string;
+export type Attempt = { id: string; kind: 'profile' | 'wordstat' | 'judge' | 'wording'; input: unknown; at: string; finishedAt?: string; wordingRequests?: 1 | 2;
   status: 'pending' | 'succeeded' | 'failed' | 'rejected' | 'unknown'; fixture?: boolean; contract?: { schemaVersion:string; promptVersion?:string; promptHash:string; factsHash:string; policyHash:string; payloadHash:string; maxOutputTokens?:number;timeoutMs?:number;responseBytes?:number }; rawResponse?: unknown; result?: unknown; model?: string; usage?: unknown; error?: string; notSent?: boolean };
 export type StrategyRun = { id: string; key: string; kind: 'profile' | 'research' | 'legacy' | 'derived' | 'rejudge' | 'wording'; input: CampaignDraft;
   startedFromRevision?: number;
@@ -152,9 +152,10 @@ export function createCampaignPlanStore(db: DatabaseSync) {
             const existing = db.prepare("SELECT campaign_id, json_extract(payload,'$.key') AS key FROM campaign_strategy_runs WHERE owner=? AND json_extract(payload,'$.kind')='wording' AND (campaign_id=? OR json_extract(payload,'$.attempts[0].at')>=?)")
               .all(owner, campaignId, new Date(Date.now() - 86400000).toISOString());
             if (existing.some(row => row.campaign_id === campaignId && row.key === run.key)) throw new DirectError('Этот набор вариантов уже запрошен. Обновите страницу.');
-            const recent = db.prepare("SELECT COUNT(*) AS count FROM campaign_strategy_runs WHERE owner=? AND json_extract(payload,'$.kind')='wording' AND json_extract(payload,'$.attempts[0].at')>=?")
+            // Legacy runs used one request. Pending runs reserve both slots before contacting the provider.
+            const recent = db.prepare("SELECT SUM(COALESCE(json_extract(payload,'$.attempts[0].wordingRequests'),1)) AS count FROM campaign_strategy_runs WHERE owner=? AND json_extract(payload,'$.kind')='wording' AND json_extract(payload,'$.attempts[0].at')>=?")
               .get(owner, new Date(Date.now() - 86400000).toISOString());
-            if (Number(recent?.count) >= 5) throw new DirectError('Доступно до пяти запросов вариантов за 24 часа. Введите текст вручную или вернитесь позже.');
+            if (Number(recent?.count) + (run.attempts[0].wordingRequests ?? 1) > 5) throw new DirectError('Доступно до пяти запросов к DeepSeek за 24 часа. Для генерации и проверки нужны два свободных запроса. Вернитесь позже или введите текст вручную.');
           }
           db.prepare('INSERT INTO campaign_strategy_runs(owner,id,revision,payload,campaign_id) VALUES(?,?,1,?,?)')
             .run(owner, run.id, JSON.stringify(run), campaignId);

@@ -19,7 +19,7 @@ import type { CampaignReadiness } from './draft-readiness.ts';
 import type { DirectLaunchView } from './direct-launch.ts';
 
 const hidden = (key: string, value: string | number) => `<input type="hidden" name="${key}" value="${e(String(value))}">`;
-const check = (name: string, text: string) => `<label class="check"><input type="checkbox" name="${name}" value="yes">${text}</label>`;
+const check = (name: string, text: string, value = 'yes') => `<label class="check"><input type="checkbox" name="${name}" value="${e(value)}">${text}</label>`;
 
 export function renderPlan(view: PreparationView, scope: string, direct?: DirectView, campaignId = 'default', pilotAvailable = false, readiness?: CampaignReadiness, launch?: DirectLaunchView, openSettings = false) {
   const p = view.saved.value, step = p.step, errors = view.errors ?? {};

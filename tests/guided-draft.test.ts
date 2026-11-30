@@ -9,6 +9,7 @@ import type { TestContext } from 'node:test';
 import { assessmentAnchor } from '../src/operations-links.ts';
 import { confirmedOffDraft } from '../src/direct.ts';
 import { campaignHeaderContext } from '../src/campaign-navigation.ts';
+import { hash, profileHash } from '../src/campaign-plan.ts';
 import { renderDraftReadiness } from '../src/draft-readiness.ts';
 import { geoSnapshot } from '../src/cached-research.ts';
 import { newStrategyPlan } from '../src/phrase-strategy.ts';
@@ -16,7 +17,7 @@ import { policyHash } from '../src/phrase-policy.ts';
 import { createApp } from '../src/server.ts';
 import { callbackPath, createYandexAuth } from '../src/yandex-auth.ts';
 import type { PhraseIntelligence } from '../src/phrase-intelligence.ts';
-import { validateWording } from '../src/phrase-intelligence.ts';
+import { createPhraseIntelligence, wordingCandidates, reviewedWording } from '../src/phrase-intelligence.ts';
 import { e2Fixture } from './fixtures/e2.ts';
 
 const description = 'Ремонт холодильников на дому. Принимаем заявки на сайте.';
@@ -26,20 +27,65 @@ const variants = { variants: [
 ] };
 const required = (page: string, name: string) => page.match(new RegExp(`name="${name}" value="([^"]*)"`))![1];
 
-test('варианты ИИ сохраняют отрицания, контекст чисел и различаются текстом', () => {
+test('смысловая проверка исключает искажённые отрицания и цены, сохраняя выбранный оригинал', () => {
   const offer = 'Бесплатно диагностику не проводим. Ремонт от 1500 ₽. Выезд стоит 300 ₽.';
-  assert.equal(validateWording(variants, description).length, 2);
-  assert.throws(() => validateWording({ variants: [
+  assert.equal(wordingCandidates(variants, description).length, 2);
+  const supported = { title: 'Выезд', adText: 'Выезд стоит 300 ₽.', evidence: ['Выезд стоит 300 ₽.'] };
+  for (const unsupported of [
     { title: 'Бесплатная диагностика', adText: 'Оставьте заявку.', evidence: ['Бесплатно диагностику'] },
-    { title: 'Ремонт на дому', adText: 'Выезд стоит 300 ₽.', evidence: ['Выезд стоит 300 ₽.'] },
-  ] }, offer), /проверяемыми/);
-  assert.throws(() => validateWording({ variants: [
     { title: 'Ремонт за 300 ₽', adText: 'Оставьте заявку.', evidence: ['Ремонт от 1500 ₽. Выезд стоит 300 ₽.'] },
-    { title: 'Ремонт на дому', adText: 'Выезд стоит 300 ₽.', evidence: ['Выезд стоит 300 ₽.'] },
-  ] }, offer), /проверяемыми/);
+  ]) {
+    const candidates = wordingCandidates({ variants: [unsupported, supported] }, offer);
+    assert.equal(candidates.length, 2);
+    const decisions = [{ id: 2, verdict: 'keep', title: 'Подмена' }, { id: 1, verdict: 'unsupported' }];
+    assert.deepEqual(reviewedWording(candidates, { decisions }), [supported]);
+    for (const invalid of [decisions.slice(0, 1), [decisions[0], decisions[0]], [{ id: 3, verdict: 'keep' }, decisions[1]],
+      [decisions[0], { id: 1, verdict: 'maybe' }]]) {
+      assert.throws(() => reviewedWording(candidates, { decisions: invalid }), /всех вариантов/);
+    }
+  }
 });
 
-async function fixture(t: TestContext, wording: PhraseIntelligence['wording'], beforeDirect?: (url: string) => Promise<void>) {
+test('короткое описание допускает один подтверждённый вариант и падеж слова «доставка»', () => {
+  const source = 'Доставка супов';
+  const row = { title: 'Супы с доставкой', adText: 'Узнайте условия заказа.', evidence: [source] };
+  assert.deepEqual(wordingCandidates({ variants: [row] }, source), [row]);
+  assert.deepEqual(wordingCandidates({ variants: [row, { ...row, title: row.title + '!' }] }, source), [row]);
+  assert.throws(() => wordingCandidates({ variants: [{ ...row, adText: 'Скидка 30%.' }] }, source), /Числа/);
+  assert.throws(() => wordingCandidates({ variants: [{ ...row, adText: 'Ремонт за 500 ₽.', evidence: ['500 ₽'] }] }, 'Ремонт за 1500 ₽.'), /Числа/);
+  assert.throws(() => wordingCandidates({ variants: [{ ...row, evidence: ['Супы на дом'] }] }, source), /Цитаты/);
+  assert.throws(() => wordingCandidates({ variants: [] }, source), /не предложил/);
+});
+
+test('кандидаты из разных отраслей доходят до смысловой проверки при смене падежа', () => {
+  for (const [source, title] of [
+    ['Ремонт с гарантией.', 'Гарантия на ремонт'],
+    ['Скидка на кресла.', 'Кресла со скидкой'],
+    ['Пошив по акции.', 'Акция на пошив'],
+    ['Бесплатная консультация.', 'Запись на бесплатную консультацию'],
+    ['Скидка 10% только на кресла.', 'На кресла действует скидка 10%'],
+  ]) {
+    const row = { title, adText: 'Уточните условия.', evidence: [source] };
+    assert.deepEqual(wordingCandidates({ variants: [row] }, source), [row]);
+  }
+});
+
+test('из четырёх оценённых объявлений сохраняются не более двух в порядке выбора модели', () => {
+  const candidates = ['Первый', 'Второй', 'Третий', 'Четвёртый'].map(title => ({
+    title, adText: 'Уточните условия.', evidence: ['Ремонт кофемашин'],
+  }));
+  const checked = wordingCandidates({ variants: candidates }, 'Ремонт кофемашин');
+  const decisions = [{ id: 3, verdict: 'keep' }, { id: 2, verdict: 'keep' },
+    { id: 1, verdict: 'duplicate' }, { id: 4, verdict: 'keep' }];
+  assert.deepEqual(reviewedWording(checked, { decisions }), [candidates[2], candidates[1]]);
+  assert.throws(() => reviewedWording(checked, { decisions: decisions.map(row => ({ ...row, verdict: 'unsupported' })) }), /не подтвердил/);
+});
+
+const allowWording = { wordingConsent: 'generate-and-review' };
+const keepAll: PhraseIntelligence['reviewWording'] = async (_description, candidates) =>
+  ({ decisions: candidates.map((_, i) => ({ id: i + 1, verdict: 'keep' })) });
+async function fixture(t: TestContext, wording: PhraseIntelligence['wording'], beforeDirect?: (url: string) => Promise<void>,
+    reviewWording = keepAll) {
   const directory = mkdtempSync(join(tmpdir(), 'guided-draft-'));
   const direct = e2Fixture(directory, { transport: async (url, init) => {
     await beforeDirect?.(String(url));
@@ -51,7 +97,7 @@ async function fixture(t: TestContext, wording: PhraseIntelligence['wording'], b
       ? Response.json({ access_token: (init!.body as URLSearchParams).get('code'), expires_in: 3600 })
       : Response.json({ id: new Headers(init?.headers).get('Authorization')?.endsWith(' b') ? '202' : '101', client_id: 'fixture-login', display_name: 'Владелец' }),
   });
-  const intelligence: PhraseIntelligence = { wording, async explainOptimization() { return { order: ['finding', 'cost', 'target', 'report'] }; }, async profile() { throw new Error('unexpected profile'); }, async judge() { throw new Error('unexpected judge'); } };
+  const intelligence: PhraseIntelligence = { wording, reviewWording, async explainOptimization() { return { order: ['finding', 'cost', 'target', 'report'] }; }, async profile() { throw new Error('unexpected profile'); }, async judge() { throw new Error('unexpected judge'); } };
   const server = createApp(db, auth, undefined, undefined, undefined, undefined, intelligence, undefined, {}, manager, undefined, who => who === owner);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -78,15 +124,15 @@ async function fixture(t: TestContext, wording: PhraseIntelligence['wording'], b
     return done.headers.getSetCookie().find(row => row.startsWith('goulash_session='))!.split(';')[0];
   }
   const prep = (id: string, who = owner) => db.readPreparation(who, id)!;
-  async function start(c: string, name: string, id = owner) {
+  async function start(c: string, name: string, id = owner, brief = description, offer = 'Ремонт холодильников') {
     const created = await post('/campaign/new', { flow: 'guided' }, c);
     const path = created.headers.get('location')!;
     assert.match(path, /^\/prepare\?ad=/);
     const ad = new URL(path, origin).searchParams.get('ad')!;
     const rev = () => ({ ad, policyHash, preparationRevision: String(prep(ad, id).revision) });
     const prepared = await post('/preparation/confirm-profile', {
-      ...rev(), campaignName: name, description, region: 'Калуга', url: 'https://example.com/book', goal: 'Оставить заявку',
-      editorVersion: '3', profileEditor: 'yes', offer0: 'Ремонт холодильников',
+      ...rev(), campaignName: name, description: brief, region: 'Калуга', url: 'https://example.com/book', goal: 'Оставить заявку',
+      editorVersion: '3', profileEditor: 'yes', offer0: offer,
     }, c);
     assert.equal(prepared.status, 303, await prepared.text());
     return { path, ad, rev };
@@ -172,11 +218,11 @@ test('новый кабинет: OAuth, выбор текста и бюджет,
   assert.equal(x.prep(ad).value.campaignName, 'Ремонт в Калуге');
   assert.deepEqual(x.prep('default'), legacy);
   assert.equal((await x.get(path, bob)).status, 404);
-  assert.equal((await x.post('/preparation/wording', { ...rev(), wordingConsent: 'yes' }, bob)).status, 404);
+  assert.equal((await x.post('/preparation/wording', { ...rev(), ...allowWording }, bob)).status, 404);
   const foreign = await x.start(bob, 'Другой владелец', 'yandex:202');
-  assert.equal((await x.post('/preparation/wording', { ...foreign.rev(), wordingConsent: 'yes' }, bob)).status, 403);
+  assert.equal((await x.post('/preparation/wording', { ...foreign.rev(), ...allowWording }, bob)).status, 403);
   assert.equal(llm, 0);
-  const generated = await x.post('/preparation/wording', { ...rev(), wordingConsent: 'yes' }, alice);
+  const generated = await x.post('/preparation/wording', { ...rev(), ...allowWording }, alice);
   assert.equal(generated.status, 303, await generated.text());
   let page = await (await x.get(path, alice)).text();
   assert.match(page, /Исходные факты/);
@@ -463,6 +509,141 @@ test('сверка отменяет только доказанно неотпр
   assert.equal(x.a.writes().length, 0);
 });
 
+test('ответ DeepSeek на вымышленное описание из двух слов даёт два доступных объявления в форме', async t => {
+  const brief = 'Доставка супов';
+  const rows = [
+    { title: 'Доставка супов', adText: 'Узнайте условия доставки супов', evidence: [brief] },
+    { title: 'Супы с доставкой', adText: 'Подробности доставки супов — уточняйте', evidence: [brief] },
+  ];
+  const x = await fixture(t, async input => {
+    assert.equal(input, brief);
+    return { variants: rows };
+  });
+  const alice = await x.login('a');
+  const { path, ad, rev } = await x.start(alice, 'Супы', x.owner, brief, brief);
+  assert.equal((await x.post('/preparation/wording', { ...rev(), ...allowWording }, alice)).status, 303);
+  const page = await (await x.get(path, alice)).text();
+  assert.match(page, /Использовать вариант 2/);
+  for (const [index, row] of rows.entries()) {
+    assert.ok(page.includes(row.adText));
+    assert.equal((await x.post('/preparation/use-wording', { ...rev(), wordingRun: required(page, 'wordingRun'), variant: String(index) }, alice)).status, 303);
+    assert.equal(x.prep(ad).value.input.adText, row.adText);
+  }
+});
+
+test('DeepSeek: после отказа можно явно запросить и применить единственный вариант', async t => {
+  let calls = 0;
+  const x = await fixture(t, async () => ++calls === 1 ? { variants: [] } : { variants: [variants.variants[0]] });
+  const alice = await x.login('a');
+  const { path, ad, rev } = await x.start(alice, 'Проверка объявления');
+  const request = (extra: Record<string, string>) => x.post('/preparation/wording', { ...rev(), ...extra }, alice);
+  const consent = allowWording;
+  const first = await request(consent);
+  assert.equal(first.status, 303);
+  // A saved rejection from the deployed prompt must expose the new recovery action.
+  const stored = x.db.readRun(x.owner, x.db.readRuns(x.owner, ad)[0].id, ad)!;
+  const p = x.prep(ad).value;
+  stored.value.key = 'wording:' + hash(['ad-wording-1', profileHash(p), p.input.region]);
+  stored.value.attempts[0].input = { description, promptVersion: 'ad-wording-1' };
+  stored.value.attempts[0].error = 'DeepSeek не вернул два разных текста с проверяемыми исходными фактами. Введите объявление вручную.';
+  x.db.saveRun(x.owner, stored.value, stored.revision, ad);
+  let page = await (await x.get(path, alice)).text();
+  assert.match(page, /Дополнить описание/);
+  assert.match(page, /Запросить ещё раз/);
+  const retry = { retryWordingRun: required(page, 'retryWordingRun') };
+  assert.equal((await request(consent)).status, 303);
+  assert.ok((await request(retry)).status >= 400);
+  assert.equal(calls, 1);
+  assert.equal((await request({ ...consent, ...retry })).status, 303);
+  assert.equal((await request({ ...consent, ...retry })).status, 303);
+  page = await (await x.get(path, alice)).text();
+  assert.match(page, /Использовать вариант 1/);
+  assert.doesNotMatch(page, /Использовать вариант 2|Запросить ещё раз/);
+  const run = required(page, 'wordingRun');
+  assert.ok((await x.post('/preparation/use-wording', { ...rev(), wordingRun: run, variant: '1' }, alice)).status >= 400);
+  assert.equal((await x.post('/preparation/use-wording', { ...rev(), wordingRun: run, variant: '0' }, alice)).status, 303);
+  assert.equal(x.prep(ad).value.input.title, variants.variants[0].title);
+  assert.equal(calls, 2);
+});
+
+test('один запрос проверяет всю подборку, и форма предлагает только одобренный исходный текст', async t => {
+  const brief = 'Даём гарантию на ремонт. Диагностика бесплатна только при ремонте.';
+  const valid = { title: 'Ремонт с гарантией', adText: 'Уточните условия ремонта.', evidence: ['Даём гарантию на ремонт.'] };
+  const invalid = { title: 'Бесплатная диагностика для всех', adText: 'Оставьте заявку.', evidence: ['Диагностика бесплатна'] };
+  let calls = 0;
+  const client = createPhraseIntelligence('fixture', async (_url, init) => {
+    calls++;
+    const payload = JSON.parse(String(init?.body));
+    const data = JSON.parse(payload.messages[1].content);
+    assert.equal(data.description, brief);
+    let answer;
+    if (calls === 1) answer = { variants: [invalid, valid] };
+    else {
+      assert.equal(calls, 2);
+      assert.deepEqual(data.candidates, [{ id: 1, ...invalid }, { id: 2, ...valid }]);
+      answer = { decisions: [{ id: 2, verdict: 'keep' }, { id: 1, verdict: 'unsupported' }] };
+    }
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }] });
+  });
+  const x = await fixture(t, client.wording, undefined, client.reviewWording);
+  const alice = await x.login('a');
+  const { path, ad, rev } = await x.start(alice, 'Мастерская', x.owner, brief, 'Ремонт');
+  assert.match(await (await x.get(path, alice)).text(), /name="wordingConsent" value="generate-and-review"/);
+  assert.ok((await x.post('/preparation/wording', { ...rev(), wordingConsent: 'yes' }, alice)).status >= 400);
+  assert.equal(calls, 0);
+  assert.equal((await x.post('/preparation/wording', { ...rev(), ...allowWording }, alice)).status, 303);
+  const page = await (await x.get(path, alice)).text();
+  assert.ok(page.includes(valid.title));
+  assert.ok(!page.includes(invalid.title));
+  assert.equal((await x.post('/preparation/use-wording', { ...rev(), wordingRun: required(page, 'wordingRun'), variant: '0' }, alice)).status, 303);
+  assert.equal(x.prep(ad).value.input.title, valid.title);
+  assert.equal(calls, 2);
+  assert.equal(x.db.readRuns(x.owner, ad)[0].attempts[0].wordingRequests, 2);
+});
+
+test('повтор после отказа учитывает суточный лимит и позволяет вернуться к описанию', async t => {
+  let calls = 0;
+  const x = await fixture(t, async () => { calls++; return { variants: [] }; }, undefined, async () => assert.fail('Пустой ответ не требует второго запроса'));
+  const alice = await x.login('a');
+  const { path, rev } = await x.start(alice, 'Проверка лимита');
+  const request = (retryWordingRun: string) => x.post('/preparation/wording', {
+    ...rev(), retryWordingRun, ...allowWording,
+  }, alice);
+  let retry = '';
+  for (let count = 1; count <= 4; count++) {
+    assert.equal((await request(retry)).status, 303);
+    const page = await (await x.get(path, alice)).text();
+    assert.match(page, /DeepSeek не предложил объявление/);
+    assert.equal((await request(retry)).status, 303);
+    assert.equal(calls, count);
+    retry = required(page, 'retryWordingRun');
+  }
+  const limited = await request(retry);
+  assert.ok(limited.status >= 400);
+  assert.match(await limited.text(), /до пяти запросов/);
+  assert.equal((await x.post('/preparation/back', { ...rev(), step: '1' }, alice)).status, 303);
+  assert.match(await (await x.get(path, alice)).text(), /<textarea[^>]+name="description"/);
+  assert.equal(calls, 4);
+});
+
+test('при незавершённой смысловой проверке форма не выдаёт непроверенный текст и не оплачивает повтор', async t => {
+  let reviews = 0;
+  const x = await fixture(t, async () => variants, undefined, async () => {
+    reviews++;
+    return { decisions: [{ id: 1, verdict: 'keep' }] };
+  });
+  const alice = await x.login('a');
+  const { path, ad, rev } = await x.start(alice, 'Мастерская');
+  const request = () => x.post('/preparation/wording', { ...rev(), ...allowWording }, alice);
+  assert.equal((await request()).status, 303);
+  const page = await (await x.get(path, alice)).text();
+  assert.match(page, /не завершил проверку всех вариантов/);
+  assert.doesNotMatch(page, /Использовать вариант/);
+  assert.equal(x.db.readRuns(x.owner, ad)[0].attempts[0].wordingRequests, 2);
+  assert.equal((await request()).status, 303);
+  assert.equal(reviews, 1);
+});
+
 test('DeepSeek: намерение переживает параллельное сохранение и тайм-аут без повторной отправки', async t => {
   const entered = Promise.withResolvers<void>(), response = Promise.withResolvers<never>();
   let calls = 0;
@@ -473,7 +654,7 @@ test('DeepSeek: намерение переживает параллельное
   });
   const alice = await x.login('a');
   const { path, ad, rev } = await x.start(alice, 'Текст и ручное продолжение');
-  const request = () => x.post('/preparation/wording', { ...rev(), wordingConsent: 'yes' }, alice);
+  const request = () => x.post('/preparation/wording', { ...rev(), ...allowWording }, alice);
   const first = request();
   await entered.promise;
   assert.equal(x.db.readRuns(x.owner, ad)[0].attempts[0].status, 'pending');

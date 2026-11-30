@@ -9,8 +9,8 @@ import { directCalendarDate, exampleCampaign, minimumPeriodBudget, readCampaignF
 import { campaignHeadline, suggestWording } from './ad-wording.ts';
 import type { CampaignDraft } from './campaign.ts';
 import { DirectError, directId } from './direct-api.ts';
-import { validateProfile, validateMeanings, validateWording, wordingPromptVersion } from './phrase-intelligence.ts';
-import type { SearchProfile, PhraseIntelligence, Meaning, WordingVariant } from './phrase-intelligence.ts';
+import { validateProfile, validateMeanings, wordingCandidates, reviewedWording, wordingPromptVersion, WordingValidationError } from './phrase-intelligence.ts';
+import type { SearchProfile, PhraseIntelligence, Meaning, ProviderMeta, WordingVariant } from './phrase-intelligence.ts';
 import { newStrategyPlan, confirmStrategy, gatherCandidates, judgmentCandidates, applyMeanings, unassessedMeaningReason } from './phrase-strategy.ts';
 import type { MeaningEvaluation, StrategyCandidate } from './phrase-strategy.ts';
 import { readPhrases, readNegativePhrases, phraseKey, foreignGeography, wordstatNotice } from './search-phrases.ts';
@@ -30,7 +30,9 @@ const one = (form: URLSearchParams, key: string, fallback = '') => {
 };
 const lines = (s: string) => s.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
 const splitPhraseList = (s: string) => s.split(/[,\r\n]+/u).map(s => s.trim()).filter(Boolean);
-const wordingKey = (p: CampaignPreparation) => 'wording:' + hash([wordingPromptVersion, profileHash(p), p.input.region]);
+// Keep the original group key so saved suggestions and rejected attempts survive prompt changes.
+const wordingKey = (p: CampaignPreparation) => 'wording:' + hash(['ad-wording-1', profileHash(p), p.input.region]);
+const latestWording = (runs: StrategyRun[], key: string) => runs.find(run => run.key === key || run.key.startsWith(key + ':retry:'));
 const guidedName = (p: CampaignPreparation) => Boolean(p.campaignName && p.campaignName.length <= 70 && !/[\x00-\x1f\x7f]/.test(p.campaignName));
 function researchEvaluation(run: StrategyRun): MeaningEvaluation {
   const attempt = run.attempts.find(a => a.kind === 'judge');
@@ -164,12 +166,12 @@ export function createPreparationService(db: ReturnType<typeof openDatabase>, in
     const run = db.readRun(owner, saved.value.activeRunId, campaignId)?.value;
     const externalConflict = saved.value.baseCampaignRevision !== (campaign?.revision ?? 0);
     const runs = db.readRuns(owner, campaignId);
-    const wordingRun = saved.value.guided ? runs.find(r => r.key === wordingKey(saved.value)) : undefined;
+    const wordingRun = saved.value.guided ? latestWording(runs, wordingKey(saved.value)) : undefined;
     const wording = wordingRun?.attempts[0];
     return { saved, plan, campaign, cached: Boolean(snapshotFor(owner, run, campaignId)), current: planCurrent(plan, saved, campaign), run,
       lastReadyStep: lastReadyStep(saved.value),
       runs, ai: Boolean(intelligence && researchAllowed(owner)), wordstat: Boolean(wordstat && geo && researchAllowed(owner)), campaignRevision: campaign?.revision ?? 0,
-      wordingAvailable: Boolean(saved.value.guided && intelligence?.wording && researchAllowed(owner)),
+      wordingAvailable: Boolean(saved.value.guided && intelligence?.wording && intelligence.reviewWording && researchAllowed(owner)),
       wordingRun, wordingVariants: wording?.status === 'succeeded' ? wording.result as WordingVariant[] : undefined,
       legacy: !preparation && Boolean(campaign), form,
       ...(externalConflict ? { conflict: true, latest: preparation?.value, currentRevision: preparation?.revision ?? 0 } : {}),
@@ -372,13 +374,15 @@ export function createPreparationService(db: ReturnType<typeof openDatabase>, in
         if (!p.guided || p.step !== 3 || !p.profile || p.profile.confirmedHash !== profileHash(p))
           throw new DirectError('Сначала подтвердите актуальное предложение.');
         const key = wordingKey(p);
-        const previous = current.runs.find(run => run.key === key);
+        const previous = latestWording(current.runs, key);
         if (action === 'use-wording') {
           const choice = one(form, 'variant');
           const attempt = previous?.attempts[0];
-          if (!previous || !['0', '1'].includes(choice) || one(form, 'wordingRun') !== previous.id || attempt?.status !== 'succeeded')
+          const variants = attempt?.result as WordingVariant[] | undefined;
+          if (!previous || !['0', '1'].includes(choice) || one(form, 'wordingRun') !== previous.id ||
+              attempt?.status !== 'succeeded' || !variants?.[Number(choice)])
             throw new DirectError('Сохранённый вариант относится к другим условиям. Обновите страницу.');
-          const { title, adText } = (attempt.result as WordingVariant[])[Number(choice)];
+          const { title, adText } = variants[Number(choice)];
           Object.assign(p.input, { title, adText });
           p.manualWording = ['title', 'adText'];
           p.wordingOrigin = 'manual';
@@ -386,28 +390,44 @@ export function createPreparationService(db: ReturnType<typeof openDatabase>, in
           return show(200, 'Вариант подставлен. Проверьте текст и исправьте его при необходимости.');
         }
         if (!current.wordingAvailable) return show(403, 'Варианты DeepSeek недоступны для этого кабинета. Текст можно заполнить вручную.');
-        if (one(form, 'wordingConsent') !== 'yes') throw new DirectError('Подтвердите один платный запрос к DeepSeek.');
-        if (previous) return hash(p) === hash(before.value) ? show(200, 'Показана сохранённая попытка. Второй запрос не отправлялся.')
+        if (one(form, 'wordingConsent') !== 'generate-and-review') throw new DirectError('Подтвердите до двух платных запросов для генерации и проверки объявлений в актуальной форме.');
+        const retryOf = one(form, 'retryWordingRun');
+        if (retryOf && !previous) return show(409, 'Описание изменилось. Откройте актуальную форму запроса.');
+        const retry = previous?.attempts[0]?.status === 'rejected' && retryOf === previous.id;
+        if (previous && !retry) return hash(p) === hash(before.value) ? show(200, 'Показана сохранённая попытка. Второй запрос не отправлялся.')
           : show(409, 'Варианты уже запрошены. Текущий ввод остался в редакторе.');
         const attempt: Attempt = { id: randomUUID(), kind: 'wording', input: { description: p.input.description, promptVersion: wordingPromptVersion },
-          at: new Date().toISOString(), status: 'pending' };
-        const run: StrategyRun = { id: randomUUID(), key, kind: 'wording', input: structuredClone(p.input), profileHash: profileHash(p),
+          at: new Date().toISOString(), status: 'pending', wordingRequests: 2 };
+        const run: StrategyRun = { id: randomUUID(), key: retry ? key + ':retry:' + retryOf : key, kind: 'wording', input: structuredClone(p.input), profileHash: profileHash(p),
           status: 'running', plan: newStrategyPlan(p.input, p.baseCampaignRevision), attempts: [attempt] };
         save(owner, p, revision, campaignId, run, p.baseCampaignRevision);
+        let status = 200;
+        const usageByStep: Record<string, unknown> = {};
+        const record = (step: 'generation' | 'review') => ({ model, usage }: ProviderMeta) => {
+          if (model) attempt.model = model;
+          if (usage) { usageByStep[step] = usage; attempt.usage = usageByStep; }
+        };
         try {
-          const result = await intelligence!.wording!(run.input.description, ({ model, usage }) => Object.assign(attempt, { model, usage }));
-          attempt.result = validateWording(result, run.input.description);
+          attempt.wordingRequests = 1;
+          const generated = await intelligence!.wording!(run.input.description, record('generation'));
+          const candidates = wordingCandidates(generated, run.input.description);
+          attempt.wordingRequests = 2;
+          const review = await intelligence!.reviewWording!(run.input.description, candidates, record('review'));
+          attempt.result = reviewedWording(candidates, review);
           attempt.status = 'succeeded';
           run.status = 'complete';
         } catch (error) {
-          attempt.status = failure(error);
-          attempt.error = error instanceof DirectError ? error.message : 'Ответ DeepSeek не подтверждён. Введите текст вручную.';
+          const rejected = error instanceof WordingValidationError || error instanceof SyntaxError;
+          status = rejected ? 200 : 502;
+          attempt.status = rejected ? 'rejected' : failure(error);
+          attempt.error = error instanceof DirectError ? error.message : error instanceof SyntaxError
+            ? 'DeepSeek вернул нечитаемый ответ. Проверенных вариантов нет.' : 'Ответ DeepSeek не подтверждён. Введите текст вручную.';
           run.status = 'stopped';
         }
         attempt.finishedAt = new Date().toISOString();
         db.saveRun(owner, run, 1, campaignId);
-        return { status: attempt.status === 'succeeded' ? 200 : 502, view: { ...currentView(), acknowledged: true },
-          message: attempt.error ?? 'Два варианта сохранены. Выберите текст, который хотите проверить.' };
+        return { status, view: { ...currentView(), acknowledged: true },
+          message: attempt.error ?? 'Выберите текст для объявления.' };
       }
       if (action === 'recover-rejudge') {
         p.selection = structuredClone(before.value.selection);
