@@ -132,7 +132,7 @@ export function renderPlan(view: PreparationView, scope: string, direct?: Direct
       </div></details>` : ''}
     ${view.conflict ? `${hidden('currentRevision', view.currentRevision ?? view.saved.revision)}${hidden('currentCampaignRevision', view.campaignRevision)}${check('replace', 'Я сравнил актуальные данные и хочу сохранить мой вариант вместо них.')}${post('resolve', 'Сохранить мой вариант после сравнения')}` : ''}
     ${step === 3 ? `<div class="phrase-review"><label class="check"><input type="checkbox" name="manualReview" value="yes"${errors.manualReview ? ' aria-invalid="true" aria-describedby="manual-review-error"' : ''}>Я проверил фразы для показа и исключения.</label>${errors.manualReview ? `<p class="field-error" id="manual-review-error">${e(errors.manualReview)}</p>` : ''}</div>` : ''}
-    <div class="actions plan-actions">${directCreated ? `<a class="button secondary" href="${campaignHref}#direct">Открыть кампанию</a>` : `<button class="primary" type="submit">${actionLabel}${uiIcon('arrow', 16)}</button>`}${post('save', 'Сохранить черновик', false, ' formnovalidate')}</div>
+    <div class="actions plan-actions">${post('save', 'Сохранить черновик', false, ' formnovalidate')}${directCreated ? `<a class="button secondary" href="${campaignHref}#direct">Открыть кампанию</a>` : `<button class="primary" type="submit">${actionLabel}${uiIcon('arrow', 16)}</button>`}</div>
     <p id="local-recovery-note" class="hint"></p>
   </form><aside class="preparation-aside" aria-label="Сведения о подготовке"${step === 3 && !view.runs.length ? ' hidden' : ''}>
     ${businessStep && !guided ? searchPreview(p, profile?.offers ?? []) : ''}

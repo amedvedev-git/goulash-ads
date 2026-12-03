@@ -144,7 +144,7 @@ export function renderConnectionSettings(view: ConnectionSettings, metrikaNotice
     advertiserForm(hidden('source', 'direct') + hidden('name', lookup) + hidden('confirm', 'yes'), 'Подтвердить рекламодателя', '') : '';
   const checkAdvertiser = advertiser && lookup === undefined && !manual ? advertiserForm(hidden('operation', 'lookup'), advertiser.name ? 'Обновить данные из Директа' : 'Получить данные из Директа',
     !advertiser.name && view.error?.field !== 'advertiser-lookup' ? ' data-advertiser-lookup' : '', advertiser.name ? 'secondary' : 'primary') : '';
-  const advertiserFacts: [string, string][] = advertiser ? [['Организация', availableName || 'Загрузится при открытии'], ['Источник', 'Яндекс Директ']] : [];
+  const advertiserFacts: [string, string][] = advertiser ? [['Организация', availableName || 'Не проверена'], ['Источник', 'Яндекс Директ']] : [];
   const advertiserStatus = advertiser?.name && (typeof lookup !== 'string' || lookup === advertiser.name) ? 'Подтверждён' : advertiser ? 'К сверке' : 'Нет доступа';
   return connectionCard('metrika', href, view.panel, metrikaStatus, metrikaActive ? (goalName ? 'ok' : 'pending') : 'off', metrikaFacts, metrikaBody, connect) +
     connectionCard('advertiser', href, view.panel, advertiserStatus, advertiserStatus === 'Подтверждён' ? 'ok' : advertiser ? 'pending' : 'off', advertiserFacts, review,

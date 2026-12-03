@@ -7,17 +7,17 @@ export const preparationStyles = `
 .plan-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;align-items:stretch;margin:0 0 20px;padding:5px;list-style:none;background:white;border:1px solid var(--line);border-radius:13px}
 .plan-progress li{display:flex;position:relative;align-items:stretch;min-width:0}
 .plan-progress li>.ui-icon{position:absolute;z-index:1;right:-9px;top:50%;transform:translateY(-50%);color:#647772;background:white;border-radius:50%;pointer-events:none}
-.plan-progress .stage{display:inline-flex;flex:1;min-width:0;justify-content:center;gap:9px;align-items:center;padding:10px 12px;margin-inline:9px;min-height:48px;font-size:14px;font-weight:550;line-height:1.25;color:var(--muted);border:0;border-radius:9px;background:#f3f6f6;text-align:left}
+.plan-progress .stage{display:inline-flex;flex:1;min-width:0;justify-content:center;gap:9px;align-items:center;padding:10px 12px;margin-inline:9px;min-height:48px;font-size:14px;font-weight:550;line-height:1.25;color:var(--muted);border:0;border-radius:9px;background:var(--wash);text-align:left}
 .plan-progress li:first-child .stage{margin-left:0}
 .plan-progress li:last-child .stage{margin-right:0}
 .plan-progress .stage-label{overflow-wrap:normal;text-wrap:balance}
 .plan-progress button.stage{cursor:pointer;color:var(--ink)}
-.plan-progress button.stage:hover{background:#eaf3f1}
+.plan-progress button.stage:hover{background:#ebebf0}
 .plan-progress button.stage:disabled{opacity:.76}
-.plan-progress .stage-number{width:26px;height:26px;display:grid;place-items:center;flex:none;border:1px solid #a9b6b5;border-radius:50%;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
-.plan-progress [aria-current=step] .stage{color:#fff;background:#115950;font-weight:700}
-.plan-progress [aria-current=step] .stage-number{background:white;color:#115950;border-color:white}
-.plan-progress button .stage-number{color:#07655b;border-color:#83b7ae}
+.plan-progress .stage-number{width:26px;height:26px;display:grid;place-items:center;flex:none;border:1px solid #bcbcc4;border-radius:50%;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
+.plan-progress [aria-current=step] .stage{color:#fff;background:var(--ink);font-weight:600}
+.plan-progress [aria-current=step] .stage-number{background:var(--cyan);color:var(--ink);border-color:var(--cyan)}
+.plan-progress button .stage-number{color:var(--teal);border-color:var(--control-line)}
 .preparation-layout{grid-template-columns:minmax(0,1.58fr) minmax(0,1fr);gap:20px}
 .preparation-layout[data-stage="2"],.preparation-layout[data-stage="1"]:has(.plan-form details.business-profile):not(:has(.preparation-aside details)){grid-template-columns:minmax(0,1fr)}
 .ad-composition{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
@@ -82,7 +82,6 @@ export const preparationStyles = `
 .wording-variants li{min-width:0;padding:14px;border:1px solid #bddcde;border-radius:8px;background:var(--surface);overflow-wrap:anywhere}
 .wording-variants button{margin-top:10px}
 .wording-variants blockquote{margin:8px 0;padding-inline-start:10px;border-inline-start:2px solid var(--line-strong)}
-html:has(main[data-campaign-id]){scrollbar-gutter:stable}
 .guided-tabs{display:flex;flex-wrap:wrap;gap:4px 22px;margin:0 0 20px;border-bottom:1px solid var(--line)}
 .guided-tabs a{display:inline-flex;align-items:center;min-height:44px;padding:8px 0 5px;border-bottom:3px solid transparent;color:var(--teal);font-weight:550;text-decoration:none}
 .guided-tabs a:hover{text-decoration:underline}

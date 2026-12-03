@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { groundedPayload, validateGrounded, groundedPrompt } from './phrase-policy.ts';
 import type { GroundedResponse } from './phrase-policy.ts';
 import { DirectError } from './direct-api.ts';
@@ -116,12 +117,40 @@ export const judgePrompt = `Оцени поисковые запросы для 
 Верни JSON {"judgments":[{"id":"c1","offerId":"offer-1","decision":"include","intent":"purchase","brand":"none","brandTerm":null,"adRelevant":true,"reason":"Краткое объяснение соответствия предложению"}]}.
 Верни ровно по одной записи для каждого id. decision include/review/exclude; intent purchase/comparison/navigation/information/employment/unknown; brand none/own/competitor/product/uncertain. include только при ясном соответствии конкретному offer и объявлению; иначе adRelevant=false или review/exclude. Не выдумывай id и предложения.`;
 
-export function createPhraseIntelligence(apiKey: string, request: typeof fetch = fetch, report?: (meta: { model?: string; usage?: unknown }) => void): PhraseIntelligence {
+export const defaultAiModel = 'deepseek-flash';
+export const defaultAiEndpoint = 'https://api.deepseek.com/chat/completions';
+export type AiProviderConfig = { model: string; endpoint: string };
+
+export function resolveAiConfig(env: { GOULASH_AI_MODEL?: string; GOULASH_AI_ENDPOINT?: string } = {}): AiProviderConfig {
+  const model = (env.GOULASH_AI_MODEL ?? '').trim() || defaultAiModel;
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,99}$/.test(model) || model.includes('..')) {
+    throw new Error('GOULASH_AI_MODEL: ожидается идентификатор модели длиной до 100 символов без пробелов и «..».');
+  }
+  const rawEndpoint = (env.GOULASH_AI_ENDPOINT ?? '').trim() || defaultAiEndpoint;
+  if (rawEndpoint.length > 500 || rawEndpoint.includes('#')) {
+    throw new Error('GOULASH_AI_ENDPOINT: ожидается корректный HTTPS URL без фрагмента.');
+  }
+  let parsed: URL;
+  try { parsed = new URL(rawEndpoint); } catch { throw new Error('GOULASH_AI_ENDPOINT: ожидается корректный HTTPS URL.'); }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const labels = host.split('.');
+  const validHost = !host.endsWith('.') && labels.length >= 2 &&
+    labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) &&
+    isIP(host) === 0 && !['localhost', 'local', 'internal', 'localdomain', 'arpa'].includes(labels.at(-1)!);
+  if (parsed.protocol !== 'https:' || (parsed.port && parsed.port !== '443') || parsed.username || parsed.password || parsed.hash || !validHost) {
+    throw new Error('GOULASH_AI_ENDPOINT: разрешён только публичный HTTPS URL без учётных данных и IP-адресов.');
+  }
+  return { model, endpoint: parsed.href };
+}
+
+export function createPhraseIntelligence(apiKey: string, request: typeof fetch = fetch, report?: (meta: { model?: string; usage?: unknown }) => void,
+  config?: Partial<AiProviderConfig>): PhraseIntelligence {
+  const resolved = resolveAiConfig({ GOULASH_AI_MODEL: config?.model, GOULASH_AI_ENDPOINT: config?.endpoint });
   async function json(prompt: string, input: unknown, maxTokens: number, meta?: (value: ProviderMeta) => void, timeout = 45000) {
-    const response = await request('https://api.deepseek.com/chat/completions', {
+    const response = await request(resolved.endpoint, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'deepseek-flash', thinking: { type: 'disabled' }, response_format: { type: 'json_object' },
+      body: JSON.stringify({ model: resolved.model, thinking: { type: 'disabled' }, response_format: { type: 'json_object' },
         temperature: 0, max_tokens: maxTokens, messages: [{ role: 'system', content: prompt }, { role: 'user', content: JSON.stringify(input) }] }),
     });
     if (!response.ok || !response.body) { await response.body?.cancel(); throw new DirectError(`Смысловой разбор недоступен (HTTP ${response.status}).`); }
@@ -145,7 +174,7 @@ export function createPhraseIntelligence(apiKey: string, request: typeof fetch =
     },
     async explainOptimization(input) { return json(explanationPrompt, input, 100, undefined, 20000); },
     async groundedJudge(draft, profile, candidates, meta) {
-      const payload = groundedPayload(draft, profile, candidates);
+      const payload = groundedPayload(draft, profile, candidates, resolved.model);
       return validateGrounded(await json(groundedPrompt, payload.input, payload.max_tokens, meta, payload.timeoutMs), payload);
     },
     async profile(draft, meta) { return validateProfile(await json(profilePrompt, { description: draft.description }, 1800, meta), draft.description); },

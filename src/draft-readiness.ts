@@ -18,6 +18,7 @@ import { renderOptimization } from './campaign-optimization.ts';
 import { moderationResult, renderCampaignCreativeReview } from './campaign-creative-review.ts';
 import { renderNextPeriod } from './campaign-next-period.ts';
 import { budgetStatus } from './analytics-money.ts';
+import { uiIcon } from './ui-icons.ts';
 
 const hidden = (name: string, value: string | number) => `<input type="hidden" name="${name}" value="${e(String(value))}">`;
 const fact = (label: string, value: string) => `<div><dt>${label}</dt><dd>${e(value)}</dd></div>`;
@@ -141,7 +142,8 @@ export function renderDraftReadiness(view: PreparationView, direct: DirectView |
   const campaignLabel = !planReady && p.directStartDate && p.directStartDate <= directCalendarDate()
     ? 'Дата начала прошла. Проверьте план и подтвердите новые даты.'
     : 'Проверьте, куда будет сохранён черновик и на каких условиях.';
-  return `<a class="campaign-back inline-link task-link" href="${routes.campaigns}">Все кампании</a>
+  const isoDate = (value: string) => value.split('-').reverse().join('.');
+  return `<a class="campaign-back inline-link task-link" href="${routes.campaigns}">${uiIcon('arrow', 16)} Все кампании</a>
       <div class="page-head"><div><h1>Проверьте готовность черновика</h1><p class="lead">${e(campaignDisplayName(p))}</p></div></div>
       ${preparationProgress(3, 4, true, 'draft-back')}
     <div class="flow-layout preparation-layout" data-stage="3">
@@ -174,7 +176,7 @@ export function renderDraftReadiness(view: PreparationView, direct: DirectView |
           ${fact('Площадка', 'Поиск Яндекса')}
           ${fact('Бюджет стратегии без НДС', campaignBudget(draft.budget, draft.period))}
           ${plan?.targetCpaKop ? fact('Желаемая цена заявки', rubles.format(plan.targetCpaKop / 100)) : ''}
-          ${startDate && endDate ? fact('Период', `${startDate} — ${endDate}, МСК`) : ''}
+          ${startDate && endDate ? fact('Период', `${isoDate(startDate)} — ${isoDate(endDate)}, МСК`) : ''}
         </dl><p class="small">${budgetStatus(false, undefined, Boolean(view.current && plan), undefined)} Период стратегии не продлевается автоматически.</p></section>
         <div id="ad-summary">${searchPreview({ ...p, input: draft, step: 4 }, p.profile?.value.offers ?? [])}</div>
       </aside>

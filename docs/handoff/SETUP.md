@@ -40,7 +40,7 @@ sudo env GOULASH_BOOTSTRAP_NODE=/opt/goulash-ads/bin/node bash deploy/install-cl
 | Вордстат и ИИ | Для платной подготовки нужны флаги `--wordstat --phrase-ai`, credentials `wordstat_api_key`, `phrase_ai_key`, каталог `GOULASH_WORDSTAT_FOLDER`, `GOULASH_RESEARCH_OWNER=yandex:<ID>`, `GOULASH_RESEARCH_CONFIG_VERSION`, `GOULASH_RESEARCH_ENABLED=1` и согласие пользователя в форме. Для выключения оставьте режим исследования отключённым. Расходы зависят от тарифов владельца ключей. |
 | Рекламные показы | Черновик этапа создаётся с выключенными показами. Допуск на модерацию и расход — отдельная конфигурация для конкретного объекта, она не нужна для пяти сценариев. |
 
-Для смены ключа модели обновите `phrase_ai_key` и версию конфигурации, перезапустите службу. Адаптер вызывает DeepSeek `/chat/completions`, разбирает JSON-ответ и проверяет его структуру. При замене модели сверьте идентификатор в [адаптере](../../src/phrase-intelligence.ts) и [запросе оценки фраз](../../src/phrase-policy.ts), поддержку параметров и валидацию ответов. Генерация и проверка в учебном режиме идут через отдельные имитации.
+Для смены ключа модели обновите `phrase_ai_key` и версию конфигурации, перезапустите службу. Идентификатор модели и HTTPS-адрес OpenAI-совместимого `/chat/completions` можно переопределить без правки кода через переменные `GOULASH_AI_MODEL` (по умолчанию `deepseek-flash`) и `GOULASH_AI_ENDPOINT` (по умолчанию `https://api.deepseek.com/chat/completions`, допускаются только публичные HTTPS-домены без IP-адресов и учётных данных). При смене модели проверьте поддержку `response_format: { type: 'json_object' }` и валидацию ответов в [адаптере](../../src/phrase-intelligence.ts) и [запросе оценки фраз](../../src/phrase-policy.ts). Генерация и проверка в учебном режиме идут через отдельные имитации.
 
 Для доступа к DeepSeek всех пользователей, вошедших через Яндекс ID, задайте `GOULASH_RESEARCH_ENABLED=ai-all` и подключите systemd credential `phrase_ai_key`. Запросы сохраняют подтверждение в форме. Вордстат в этом режиме выключен. Чтобы отключить ИИ, верните `GOULASH_RESEARCH_ENABLED=0` и перезапустите службу.
 
@@ -48,6 +48,7 @@ sudo env GOULASH_BOOTSTRAP_NODE=/opt/goulash-ads/bin/node bash deploy/install-cl
 
 | Где используются | Имена и назначение |
 | --- | --- |
+| LLM-провайдер | `GOULASH_AI_MODEL` (по умолчанию `deepseek-flash`), `GOULASH_AI_ENDPOINT` (по умолчанию `https://api.deepseek.com/chat/completions`). Работают и в серверном (`GOULASH_RESEARCH_ENABLED=1\|ai-all`), и в локальном (`--phrase-ai`) режимах. |
 | Локальный Директ | `GOULASH_DIRECT_CLIENT_ID_FILE` и `GOULASH_DIRECT_APP_SECRET_FILE` указывают путь к ID и защищённому DPAPI секрету. `GOULASH_DIRECT_TOKEN_KEY_FILE` задаёт файл ключа шифрования. Старый локальный режим `--direct` требует `GOULASH_DIRECT_ACCOUNT` и, при входе через Яндекс ID, `GOULASH_DIRECT_OWNER`. |
 | Локальная Метрика | `YANDEX_METRIKA_CLIENT_ID` и `YANDEX_METRIKA_CLIENT_SECRET` задают отдельное приложение. Альтернативный защищённый файл секрета — `GOULASH_METRIKA_APP_SECRET_FILE`, ключ хранения токенов — `GOULASH_METRIKA_OAUTH_KEY_FILE`. |
 | Учебная история Rollstar | На новом стенде параметры по умолчанию вымышлены. Для уже существующего учебного состояния сохраните его прежнюю пару `GOULASH_TRAINING_COUNTER_ID` и `GOULASH_TRAINING_GOAL_ID` при обновлении. |

@@ -70,6 +70,6 @@ test('три шага: бизнес, объявление, проверка и �
   assert.ok(state.steps.ad.id);
   const after = await (await get('/campaigns?ad=' + ad)).text();
   assert.match(after, new RegExp(state.steps.ad.id!));
-  assert.match(after, /<h2>Сводка<\/h2>/);
+  assert.match(after, /<h2[^>]*>Сводка<\/h2>/);
   assert.match(after, /Показы выключены/);
 });

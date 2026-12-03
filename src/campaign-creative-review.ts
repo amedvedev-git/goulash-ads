@@ -57,7 +57,8 @@ export function renderCampaignCreativeReview(workspace: string, run: DirectState
   const direct = 'https://direct.yandex.ru/';
   const status = input ? 'Изменения ещё не сохранены.' : saved ? 'Предложенная правка сохранена в Goulash.' : 'Исходный текст из Директа.';
   return `<section class="campaign-content-section creative-review" id="creative-review" aria-labelledby="creative-review-heading">
-    <h3 id="creative-review-heading">Правка объявления</h3>
+    <h3 id="creative-review-heading">Черновик правки объявления</h3>
+    <p class="muted">Изменения сохраняются в Goulash как заметка и не отправляются в Яндекс Директ автоматически — перенесите готовый текст в Директ Про.</p>
     ${rejected ? `<div class="notice error"><p><strong>Директ отклонил объявление.</strong> ${explanation ? e(explanation) : 'В Директ Про найдите кампанию по номеру из подробностей ниже. Рядом со статусом объявления откройте «Как исправить?».'}</p></div>` : ''}
     <form method="post" action="/campaign/creative-review?ad=${encodeURIComponent(workspace)}" data-creative-editor
       data-saved-title="${e((saved ?? original).title)}" data-saved-text="${e((saved ?? original).adText)}" data-creative-saved="${Boolean(saved)}">
@@ -70,7 +71,7 @@ export function renderCampaignCreativeReview(workspace: string, run: DirectState
       </div>
       <div class="field"><label for="creative-title">Заголовок</label><input id="creative-title" name="title" value="${e(title)}" maxlength="${campaignLimits.title}" required></div>
       <div class="field"><label for="creative-text">Текст</label><textarea id="creative-text" name="adText" rows="3" maxlength="${campaignLimits.adText}" required>${e(adText)}</textarea></div>
-      <button class="primary" type="submit" aria-describedby="creative-apply-note">Сохранить предложенную правку</button>
+      <button class="secondary" type="submit" aria-describedby="creative-apply-note">Сохранить черновик правки</button>
       <p class="hint" id="creative-apply-note">После сохранения перенесите правку в Директ Про.</p>
       <section class="campaign-content-section creative-preview" aria-labelledby="creative-preview-title">
         <h3 id="creative-preview-title">Предпросмотр</h3>

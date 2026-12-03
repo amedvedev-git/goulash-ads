@@ -20,6 +20,7 @@ main[data-campaign-id] { width: min(1020px, 100%); }
 .campaign-workspace [data-campaign-panel] > .connect-card {
   padding: 22px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; min-width: 0;
 }
+.campaign-workspace [data-campaign-panel] > h2.sr-only + .campaign-content-section { padding-top: 0; border-top: 0; }
 .campaign-content-section h3, .campaign-result-stack h3 { margin: 0 0 10px; }
 .campaign-content-section .campaign-status-title { font-size: 24px; line-height: 1.25; }
 .campaign-content-section p:last-child { margin-bottom: 0; }

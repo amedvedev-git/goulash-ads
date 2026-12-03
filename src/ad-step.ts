@@ -82,7 +82,7 @@ export function renderAdStep(view: PreparationView, direct: DirectView | undefin
     : candidates.length ? 'Подбор завершён' : 'Подбор завершён без подходящих фраз' : run ? 'Прежний подбор относится к другим условиям' : '';
   const wording = view.wordingVariants, wordingAttempt = view.wordingRun?.attempts[0];
   const rejected = wordingAttempt?.status === 'rejected';
-  const requestWording = (label: string) => check('wordingConsent', 'Разрешаю до двух платных запросов к DeepSeek. Первый подготовит объявления, второй сверит тексты с описанием бизнеса.', 'generate-and-review')
+  const requestWording = (label: string) => check('wordingConsent', 'Разрешаю отправить описание в DeepSeek (до 2 запросов из лимита сервиса): первый подготовит варианты объявлений, второй сверит их с описанием бизнеса.', 'generate-and-review')
     + post('wording', label, false, ' formnovalidate');
   const variants = !p.guided ? '' : `<details class="wording-card"${wording || wordingAttempt ? ' open' : ''}><summary>Варианты текста с ИИ</summary>
     ${wording ? `<p>${wording.length === 1 ? 'Один вариант прошёл проверку.' : 'Два варианта прошли проверку.'} Перед сохранением проверьте формулировки, цифры и условия.</p>

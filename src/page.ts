@@ -3,7 +3,7 @@ import type { CampaignDraft, CampaignView } from './campaign.ts';
 import { escapeHtml as e, renderHistory } from './operations-page.ts';
 import { providerEntries } from './operations-journal.ts';
 import type { OperationsView } from './operations.ts';
-import { styles } from './ui-style.ts';
+import { stylesHash } from './ui-style.ts';
 import { renderDirect } from './direct-page.ts';
 import type { DirectView } from './direct.ts';
 import { renderDirectConnect } from './direct-connect-page.ts';
@@ -37,6 +37,8 @@ type Options = { section?: Section; scope?: string; restore?: boolean; saved?: b
 const accountNavigation = [
   ['overview', routes.overview, 'Рабочий стол'],
   ['campaign', routes.campaigns, 'Кампании'],
+  ['analytics', routes.results, 'Результаты'],
+  ['history', routes.history, 'История'],
   ['connections', routes.connection, 'Подключения'],
 ] as const;
 const titles = { overview: 'Обзор', campaign: 'Кампании', analytics: 'Результаты', history: 'История', diagnostics: 'Диагностика', connections: 'Подключения', pilot: 'Учебный запуск', 'how-it-works': 'Как это работает' };
@@ -113,7 +115,7 @@ export function renderPage(value: string | undefined, message = '', isError = fa
   const catalog = section === 'campaign' ? options.campaignCatalog : undefined;
   const preparation = options.preparation?.saved.value;
   const guidedRun = options.direct?.runs?.findLast(run => run.guidedDraft);
-  const context = options.campaignContext ?? (section === 'campaign' && !catalog && preparation?.guided && guidedRun
+  const context = options.pilot ? undefined : options.campaignContext ?? (section === 'campaign' && !catalog && preparation?.guided && guidedRun
     ? campaignHeaderContext(options.campaignId ?? 'default', 'summary', preparation, guidedRun, options.direct?.mode) : undefined);
   const training = context && options.pilotAvailable && options.direct?.runs?.some(run => run.pilot) &&
     (context.tab === 'results' || context.tab === 'journal')
@@ -192,22 +194,22 @@ export function renderPage(value: string | undefined, message = '', isError = fa
   }
   else body = '';
   const directPanel = Boolean(options.direct && (options.direct.state || options.direct.input || !options.direct.ownChief));
-  const title = context ? `${campaignTabs[context.tab]} · ${context.name}` : titles[section];
+  const title = context ? `${campaignTabs[context.tab]} · ${context.name}` : oauth && section === 'overview' ? 'Рабочий стол' : titles[section];
   const paneHeading = context?.tab === 'summary' || context?.tab === 'ads' ? renderCampaignPanelHeading(context.tab) : '';
   const contents = context
     ? renderCampaignHeader(context) + `<div class="campaign-workspace">${renderCampaignTabs(context)}<section data-campaign-panel aria-labelledby="campaign-tab-${context.tab}" tabindex="-1">${paneHeading}${pageNotice}${body}</section></div>`
     : pageNotice + body;
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#040406"><title>${e(title)} · Goulash Реклама</title><style>${styles}</style><script src="/assets/ui-client.js" defer></script>${section === 'connections' ? '<script src="/assets/connection-client.js" defer></script>' : ''}</head><body data-scope="${e(options.scope ?? 'anonymous')}">
+    <meta name="theme-color" content="#040406"><title>${e(title)} · Goulash Реклама</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/app.css?v=${stylesHash}"><script src="/assets/ui-client.js" defer></script>${section === 'connections' ? '<script src="/assets/connection-client.js" defer></script>' : ''}</head><body data-scope="${e(options.scope ?? 'anonymous')}">
     <a class="skip" href="#main">К содержимому</a><header class="topbar"><div class="topbar-inner">
       <a class="brand" href="${routes.overview}" aria-label="Реклама — ${oauth ? 'рабочий стол' : 'обзор'}"><span class="mark" aria-hidden="true">${'<i></i>'.repeat(9)}</span>Реклама</a>
       ${campaign ? `<nav class="nav" aria-label="Разделы">${(oauth ? accountNavigation : navigation).map(([key, url, label]) => `<a${key === 'connections' ? ' data-campaign-connection' : ''} href="${key === 'connections' ? e(connectionTarget) : url}"${(context ? 'campaign' : section) === key ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>` : ''}
       ${!campaign && section === 'overview' ? `<a class="topbar-guide" href="${routes.howItWorks}">Как это работает</a>` : ''}
+      ${!campaign && section === 'how-it-works' && oauth ? '<a class="topbar-guide" href="/auth/yandex">Войти через Яндекс ID</a>' : ''}
       ${campaign ? `<details class="account"><summary aria-label="Профиль: ${name ? e(name) : 'Локальный режим'}">${uiIcon('account', 18)}<span class="account-name">${name ? e(name) : 'Локальный режим'}</span><span class="account-label" aria-hidden="true">Профиль</span>${uiIcon('chevron', 14)}</summary><div class="account-panel">
         ${name ? `<p class="account-owner">${e(name)}</p>` : ''}
         ${connectionText ? `<p class="account-state"><span class="status-dot${connected ? ' ok' : ''}" aria-hidden="true"></span>${connectionText}</p>` : ''}
         <a data-campaign-connection href="${connectionTarget}">Подключения</a>
-        ${oauth ? `<a href="${routes.results}">Результаты</a><a href="${routes.history}">Журнал</a>` : ''}
         <a href="${routes.results}#demo">Учебное перераспределение бюджета</a>
         ${options.publicPilot ? `<a href="${routes.pilot}">Учебный запуск Rollstar</a>` : ''}
         ${options.trainingHref ? `<a href="${e(options.trainingHref)}">Открыть учебный кабинет</a>` : ''}

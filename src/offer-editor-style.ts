@@ -4,7 +4,7 @@ export const offerEditorStyles = `
 .offer-editor [data-editor-list=offer] > :only-child [data-remove-row]{display:none}
 .editor-row{min-width:0;padding:16px 18px;background:var(--wash);border-radius:12px}
 .editor-row-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-.editor-row-heading h3{margin:0;font-size:16px;font-weight:650;line-height:1.35}
+.editor-row-heading .editor-row-title{margin:0;font-size:16px;font-weight:650;line-height:1.35}
 .editor-row .field{margin:0 0 12px}
 .editor-row .field:last-child{margin-bottom:0}
 .offer-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
@@ -14,7 +14,7 @@ export const offerEditorStyles = `
 .offer-field-caption label{margin:0}
 .offer-field-caption label.check{align-items:center;margin:0}
 .offer-field-caption .check input{margin:0}
-.offer-field-caption .offer-help-trigger{flex:none;width:32px;min-height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--teal)}
+.offer-field-caption .offer-help-trigger{flex:none;width:44px;min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--teal)}
 .offer-field-caption .offer-help-trigger:hover{background:var(--surface)}
 .offer-help-tooltip{position:absolute;z-index:2;inset-inline-start:0;top:100%;width:min(100%,22rem);padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:var(--shadow);color:var(--ink);font-size:13px;line-height:1.5}
 @media(pointer:coarse){.offer-field-caption .offer-help-trigger{width:44px;min-height:44px}}

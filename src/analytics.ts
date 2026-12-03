@@ -199,10 +199,18 @@ export function createAnalyticsService(db:ReturnType<typeof openDatabase>,resolv
     requireCampaign(owner,campaignId);
     return inspectMeasurement(owner,campaignId,db.readAnalyticsSettings(owner));
   }
-  function scopeSettings(owner:string,saved:AnalyticsSettings,runs:DirectState[],requestedRunId?:string,campaignId?:string) {
-    if (!campaignId) return requestedRunId === undefined ? saved : {
-      ...saved,directRunId:runs.find(run=>run.planId===requestedRunId && run.steps.campaign.phase==='confirmed')?.planId,
-    };
+  function scopeSettings(owner:string,saved:AnalyticsSettings,runs:DirectState[],requestedRunId?:string,campaignId?:string,provider?:MetrikaProvider) {
+    if (!campaignId) {
+      if (requestedRunId !== undefined) return {
+        ...saved,directRunId:runs.find(run=>run.planId===requestedRunId && run.steps.campaign.phase==='confirmed')?.planId,
+      };
+      const siteReady = Boolean(legacyMetrikaCurrent(saved, provider) && saved.goalId && saved.counter?.goals.some(g => g.id === saved.goalId));
+      if (!saved.directRunId && !siteReady) {
+        const confirmed = runs.filter(run => run.steps.campaign.phase === 'confirmed');
+        if (confirmed.length === 1) return { ...saved, directRunId: confirmed[0].planId };
+      }
+      return saved;
+    }
     const scope = saved.campaignAnalytics?.[campaignId];
     const measurement = inspectMeasurement(owner,campaignId,saved);
     const legacyRunId = runs.some(run=>run.planId===saved.directRunId && (measurement.legacy || !run.guidedDraft)) ? saved.directRunId : undefined;
@@ -239,7 +247,7 @@ export function createAnalyticsService(db:ReturnType<typeof openDatabase>,resolv
     const connection = resolved?.owner === owner ? resolved : undefined;
     const allRuns = db.readDirectRuns(owner);
     const runs = campaignId ? allRuns.filter(run=>campaignOf(run)===campaignId) : allRuns;
-    const settings = scopeSettings(owner,saved,runs,requestedRunId,campaignId);
+    const settings = scopeSettings(owner,saved,runs,requestedRunId,campaignId,provider);
     const measurements = new Map<string, ReturnType<typeof inspectMeasurement>>();
     const measurementFor = (id:string) => {
       if (!measurements.has(id)) measurements.set(id,inspectMeasurement(owner,id,saved,provider));
@@ -470,8 +478,8 @@ export function createAnalyticsService(db:ReturnType<typeof openDatabase>,resolv
     const saved=db.readAnalyticsSettings(owner),provider=providerFor(owner);
     if(expectedRevision!==undefined&&saved.revision!==expectedRevision)throw new DirectError('Параметры изменились. Проверьте кампанию и период перед запросом.');
     if(campaignId) requireCampaign(owner,campaignId);
-    const runs=campaignId ? db.readCampaignDirectRuns(owner,campaignId) : [];
-    const s=scopeSettings(owner,saved,runs,undefined,campaignId);
+    const runs=campaignId ? db.readCampaignDirectRuns(owner,campaignId) : db.readDirectRuns(owner);
+    const s=scopeSettings(owner,saved,runs,undefined,campaignId,provider);
     const revision=reportRevision(saved,source,campaignId);
     validateDates(s.dateFrom,s.dateTo);
     const context:AnalyticsReport['context']={dateFrom:s.dateFrom,dateTo:s.dateTo,timezone:'Europe/Moscow',attribution:['metrika_direct','metrika_daily'].includes(source)?'last':'not_applicable',currency:'RUB',vat:source==='direct_reports'?'excluded':'unknown',businessMeaning:'not_agreed'};

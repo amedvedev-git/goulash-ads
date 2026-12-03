@@ -182,7 +182,7 @@ function renderRow(item: CampaignCatalogItem, index: number, analytics?: Analyti
   return `<li class="campaign-row"><article aria-labelledby="campaign-${index}">
     <div class="campaign-main">
       <div class="campaign-title"><h2 id="campaign-${index}">${e(item.title)}</h2>${renderCatalogCampaignStatus(item)}</div>
-      <p class="campaign-sub">${e(item.region.trim() || 'Город не указан')}${item.startDate ? ` · с ${e(day(item.startDate))}` : ''}${item.creativeTitle ? ` · «${e(item.creativeTitle)}»` : ''}</p>
+      <p class="campaign-sub">${e(item.region.trim() || 'Город не указан')}${item.budget ? ` · ${e(campaignBudget(item.budget, item.period))}` : ''}${item.startDate ? ` · с ${e(day(item.startDate))}` : ''}${item.creativeTitle ? ` · «${e(item.creativeTitle)}»` : ''}</p>
       ${warnings}
       ${action.hint ? `<p class="campaign-next">${action.hint}</p>` : ''}
       <dl class="campaign-stats">

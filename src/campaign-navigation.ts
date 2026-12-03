@@ -7,6 +7,7 @@ import { confirmedOffDraft, type DirectState, type DirectView } from './direct.t
 import { hasUnresolvedDirect } from './direct-pending.ts';
 import { pilotStatus } from './pilot.ts';
 import { moderationResult } from './campaign-creative-review.ts';
+import { uiIcon } from './ui-icons.ts';
 
 export type CampaignContext = {
   id: string; name: string; tab: CampaignTab; region: string;
@@ -44,7 +45,7 @@ export function campaignHeaderContext(id: string, tab: CampaignTab, preparation:
 }
 
 export function renderCampaignHeader({ name, region, status, tone, source }: CampaignContext) {
-  return `<a class="campaign-back inline-link task-link" href="${routes.campaigns}">Все кампании</a>
+  return `<a class="campaign-back inline-link task-link" href="${routes.campaigns}">${uiIcon('arrow', 16)} Все кампании</a>
     <div class="page-head" data-campaign-heading><div><h1>${e(name)}</h1>
       <p class="campaign-context">${renderCampaignStatus(status, tone)}${region ? `<span>${e(region)}</span>` : ''}
         <span>${e(source)}</span></p>
@@ -57,6 +58,7 @@ export function renderCampaignTabs({ id, tab }: CampaignContext) {
 }
 
 export function renderCampaignPanelHeading(tab: CampaignTab, controls = '', period = '') {
+  if (!controls && !period) return `<h2 class="sr-only">${campaignTabs[tab]}</h2>`;
   return `<header class="campaign-panel-header${period ? ' campaign-results-header' : controls ? ' campaign-journal-header' : ''}">
     <div class="panel-heading"><h2>${campaignTabs[tab]}</h2></div>${period}${controls}</header>`;
 }

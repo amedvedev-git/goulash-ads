@@ -56,7 +56,7 @@ test('E1 HTTP: четыре шага, исправление факта, сог�
   assert.match(overview, /Учебное подключение/);
   assert.doesNotMatch(overview, /<dt>Расход по Директу<\/dt>/);
   const html = await (await fetch(origin + '/campaign?ad=default')).text();
-  assert.match(html, /<h2>Сводка<\/h2>/);
+  assert.match(html, /<h2[^>]*>Сводка<\/h2>/);
   assert.match(html, /Показы выключены/);
   const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
 });

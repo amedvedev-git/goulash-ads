@@ -46,7 +46,7 @@ function offerRow(index: Index, offer: SearchOffer | undefined, errors: Errors) 
   const deliveryHelpId = 'plan-help-delivery' + index;
   const delivery = `<label class="check"><input type="checkbox" name="delivery${index}" value="yes" aria-describedby="${deliveryHelpId}"${offer?.delivery ? ' checked' : ''}>${deliveryLabel}</label>`;
   return `<section class="editor-row offer-row" data-editor-row>
-    <div class="editor-row-heading"><h3 data-row-title>Предложение ${position(index)}</h3>${remove('offer', index)}</div>
+    <div class="editor-row-heading"><p class="editor-row-title" data-row-title>Предложение ${position(index)}</p>${remove('offer', index)}</div>
     <input type="hidden" name="offerId${index}" value="${e(offer?.id ?? '')}">
     <div class="offer-fields">${input('offer' + index, 'Название', offer?.name ?? '', 'Название товара или услуги', 70, errors)}
     <div class="field"><label for="plan-kind${index}">Тип предложения</label><select id="plan-kind${index}" name="kind${index}">${[['service', 'Услуга'], ['product', 'Товар'], ['training', 'Обучение']].map(([v,l]) => `<option value="${v}"${offer?.kind === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>

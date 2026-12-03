@@ -96,7 +96,7 @@ export function renderOptimizationEntry(run: DirectState, workspace: string, ent
     return `${details}<form method="post" action="/campaign/explain-optimization?ad=${encodeURIComponent(workspace)}">${journalFields}
       <input type="hidden" name="run" value="${e(run.planId)}"><input type="hidden" name="revision" value="${run.storageRevision}">
       <input type="hidden" name="decision" value="${e(entry.key)}"><input type="hidden" name="at" value="${e(entry.at)}">
-      <label class="check"><input type="checkbox" name="confirm" value="yes" required>Подтверждаю один платный запрос к ИИ</label>
+      <label class="check"><input type="checkbox" name="confirm" value="yes" required>Разрешаю отправить запись в ИИ (1 запрос из лимита сервиса)</label>
       <button class="secondary" type="submit">Спросить ИИ</button></form>`;
   };
   return `<h3>Автоматическая оценка</h3><p>${e(entry.reason)}</p><p class="hint">${e(entry.actor)} · ${e(new Date(entry.at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' }))} МСК</p>

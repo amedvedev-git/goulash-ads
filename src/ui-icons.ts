@@ -68,3 +68,5 @@ const shapes = {
 export function uiIcon(name: keyof typeof shapes, size = 20): string {
   return `<svg class="ui-icon" aria-hidden="true" focusable="false" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${shapes[name]}</svg>`;
 }
+
+export const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><rect width="26" height="26" rx="6" fill="#00ffff"/><rect x="5" y="5" width="4" height="4" fill="#040406"/><rect x="17" y="5" width="4" height="4" fill="#040406"/><rect x="11" y="11" width="4" height="4" fill="#040406"/><rect x="17" y="11" width="4" height="4" fill="#040406"/><rect x="5" y="17" width="4" height="4" fill="#040406"/><rect x="11" y="17" width="4" height="4" fill="#040406"/></svg>`;

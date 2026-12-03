@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { createPhraseIntelligence } from './phrase-intelligence.ts';
+import { createPhraseIntelligence, resolveAiConfig } from './phrase-intelligence.ts';
 import { createWordstat } from './search-phrases.ts';
 import { readProtectedFile } from './protected-file.ts';
 
@@ -23,9 +23,10 @@ export function loadServerResearch(authenticated: boolean, args: string[], env: 
     if (!value || value.length > 16000) throw new Error('Credential исследования отсутствует или некорректен.');
     return value;
   };
+  const ai = resolveAiConfig(env);
   if (enabled === 'ai-all') return {
     allowed: (who: string) => /^yandex:\d{1,32}$/.test(who),
-    intelligence: createPhraseIntelligence(secret('phrase_ai_key'), request),
+    intelligence: createPhraseIntelligence(secret('phrase_ai_key'), request, undefined, ai),
   };
   const owner = env.GOULASH_RESEARCH_OWNER ?? '', version = env.GOULASH_RESEARCH_CONFIG_VERSION ?? '1';
   if (!/^yandex:[1-9]\d{0,19}$/.test(owner) || !/^[\w.-]{1,80}$/.test(version) ||
@@ -34,5 +35,5 @@ export function loadServerResearch(authenticated: boolean, args: string[], env: 
   }
   return { allowed: (who: string) => who === owner, owner, version,
     wordstat: createWordstat(secret('wordstat_api_key'), env.GOULASH_WORDSTAT_FOLDER ?? '', request),
-    intelligence: createPhraseIntelligence(secret('phrase_ai_key'), request) };
+    intelligence: createPhraseIntelligence(secret('phrase_ai_key'), request, undefined, ai) };
 }

@@ -103,7 +103,7 @@ test('редактор доступен для подтверждённого ч
   const x = fixture(t), run = x.read();
   delete run.launch;
   x.db().saveDirect(x.owner, run);
-  assert.match(renderCampaignCreativeReview(x.workspace, run), /Правка объявления/);
+  assert.match(renderCampaignCreativeReview(x.workspace, run), /Черновик правки объявления/);
   assert.doesNotMatch(renderCampaignCreativeReview(x.workspace, run), /отклонил/);
   run.snapshot!.ad.CampaignId = '1';
   x.db().saveDirect(x.owner, run);

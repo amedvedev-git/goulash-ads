@@ -14,7 +14,7 @@ export function renderDirectConnect(view?: ConnectView, direct?: DirectView, cam
     : campaign?.from === 'overview' ? 'Рабочий стол' : campaign ? 'К кампании' : 'Все кампании';
   const href = connectionHref(campaign?.id, campaign?.from, campaign?.runId);
   const query = e(href.slice(routes.connection.length));
-  const heading = `<a class="campaign-back inline-link" href="${e(backHref)}">${uiIcon('arrow', 16)}${backLabel}</a>
+  const heading = `${campaign ? `<a class="campaign-back inline-link" href="${e(backHref)}">${uiIcon('arrow', 16)}${backLabel}</a>` : ''}
     <div class="page-heading cabinet-heading connection-page-heading"><div><h1>Подключения</h1>${campaign ? `<p class="lead">Кампания «${e(campaign.name)}»</p>` : ''}</div></div>`;
   const layout = (card: string) => `${heading}<div class="connection-settings" data-connections>${card}${settings}</div>`;
   if (!view) {

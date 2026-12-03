@@ -20,7 +20,7 @@ function datasetForm(saved?: SavedDemo, view?: OperationsView) {
   const replacement = saved ? '<p class="mode">Загрузка заменит текущие назначения. Прежние решения останутся в истории. При смене источника правило выключится.</p>' : '';
   const presetForm = `<form method="post" action="/demo/load" class="dataset-form">${revision}<input type="hidden" name="preset" value="${demoPreset}">
     ${saved ? scenario('preset-scenario') : '<input type="hidden" name="scenario" value="control">'}
-    <button class="${saved ? 'secondary' : 'primary'}" type="submit">${saved ? 'Загрузить готовый набор' : 'Открыть готовый пример'}</button></form>`;
+    <button class="secondary" type="submit">${saved ? 'Загрузить готовый набор' : 'Открыть готовый пример'}</button></form>`;
   const planForm = view?.plans?.length ? `<details class="support-details"><summary>Использовать свой подтверждённый план</summary>
     <form method="post" action="/demo/load" class="dataset-form">${revision}
     <label for="control-plan">План для расчёта лимита и срока</label><select id="control-plan" name="planId" required><option value="">Выберите план</option>${view.plans.map(p =>

@@ -39,7 +39,7 @@ import type { DirectConnection } from './direct.ts';
 import type { DirectView } from './direct.ts';
 import { createWordstat } from './search-phrases.ts';
 import type { Wordstat } from './search-phrases.ts';
-import { createPhraseIntelligence } from './phrase-intelligence.ts';
+import { createPhraseIntelligence, resolveAiConfig } from './phrase-intelligence.ts';
 import type { PhraseIntelligence } from './phrase-intelligence.ts';
 import { createDirectConnections, readAdvertiserName } from './direct-connect.ts';
 import { createSecretCodec } from './direct-secrets.ts';
@@ -58,6 +58,8 @@ import { createCampaignOptimization } from './campaign-optimization.ts';
 import { saveCampaignCreativeReview } from './campaign-creative-review.ts';
 import { createCampaignExperiments } from './campaign-experiment.ts';
 import { createOptimizationExplanation } from './optimization-explanation.ts';
+import { faviconSvg } from './ui-icons.ts';
+import { styles, stylesHash } from './ui-style.ts';
 
 const host = '127.0.0.1';
 const sections = new Map<string, Section>([[routes.overview, 'overview'], [routes.campaigns, 'campaign'], [routes.prepare, 'campaign'], [routes.results, 'analytics'], [routes.history, 'history'], [routes.diagnostics, 'diagnostics'], [routes.connection, 'connections']]);
@@ -323,7 +325,7 @@ export function createApp(
       }
       response.writeHead(status, {
         'Content-Type': 'text/html; charset=utf-8',
-        'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       });
       const html = renderPage(value, message, status >= 400, Boolean(auth), name, campaign,
         cabinetOwner && (!campaignContext || section === 'history') ? database.operationsView(cabinetOwner, { operationId, undoId, campaignId: campaignContext?.id }) : undefined, { section, restore, saved: saveComplete, historyFilter, historySource, journalRecovery, direct: directView,
@@ -374,6 +376,15 @@ export function createApp(
       if (section === 'diagnostics' && !diagnostics) return response.writeHead(404).end();
       // Keep bookmarked preparation URLs working after the overview moves to the root.
       if (url.pathname === '/' && ['example', 'campaign', 'preparation'].some(key => url.searchParams.has(key))) section = 'campaign';
+      if (get && (url.pathname === '/assets/favicon.svg' || url.pathname === '/favicon.ico')) {
+        response.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+        return response.end(faviconSvg);
+      }
+      if (get && url.pathname === '/assets/app.css') {
+        const cache = url.searchParams.get('v') === stylesHash ? 'public, max-age=31536000, immutable' : 'no-cache';
+        response.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' });
+        return response.end(styles);
+      }
       if (get && assets.has(url.pathname)) {
         const [file, type] = assets.get(url.pathname)!;
         response.writeHead(200, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' });
@@ -444,7 +455,8 @@ export function createApp(
       const actor = session ? `${session.name} (${owner})` : 'Локальный пользователь (local)';
       if (url.pathname === routes.pilot) {
         if (!pilot || (!get && !post)) return response.writeHead(404).end();
-        if (!owner) { section = 'pilot'; return sendPage(401, undefined); }
+        section = 'pilot';
+        if (!owner) return sendPage(401, undefined);
         const form = post ? await readForm(request, response, 4096) : url.searchParams;
         if (!form) return;
         const field = post ? 'campaignId' : 'ad';
@@ -1223,7 +1235,7 @@ if (import.meta.main) {
   else if (process.argv.includes('--phrase-ai')) {
     if (publicOrigin) throw new Error('Локальный ключ DeepSeek через DPAPI недоступен на публичном стенде.');
     const key = await dpapiToken(join(process.env.LOCALAPPDATA || '', 'Goulash-tech-2', 'tokens', 'PhraseAI.dpapi'))();
-    intelligence = createPhraseIntelligence(key);
+    intelligence = createPhraseIntelligence(key, fetch, undefined, resolveAiConfig(process.env));
   }
   const cachedGeo = process.argv.find(a => a.startsWith('--cached-geo='))?.slice(13);
   const cachedExport = process.argv.find(a => a.startsWith('--cached-export='))?.slice(16);

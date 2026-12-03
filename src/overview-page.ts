@@ -234,8 +234,8 @@ export function renderOverview(catalog: CampaignCatalogItem[] = [], analytics?: 
     <div class="page-actions">${createForm()}${publicPilotLink}</div>
   </div>
   <div class="overview-stack">
-      ${attention ? `<article class="card" aria-labelledby="overview-attention"><h2 id="overview-attention">Требуется действие</h2>
-        <p>${attention.text}</p><a class="link" href="${attention.href}">${attention.action}</a></article>` : ''}
+      ${attention && attention.priority < 3 ? `<article class="card" aria-labelledby="overview-attention"><h2 id="overview-attention">Требуется действие</h2>
+        <p>${e(attention.text)}</p><a class="link" href="${e(attention.href)}">${e(attention.action)}</a></article>` : ''}
       ${heroCard(hero, metrics, others.length > 0, direct, connect)}
       <div class="overview-details">
         ${budgetCard(hero, metrics)}

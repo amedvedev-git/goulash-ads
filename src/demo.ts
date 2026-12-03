@@ -49,7 +49,7 @@ export function makePlanDemo(plan: CampaignPlan, scenario: DemoCase, now = Date.
   return state;
 }
 export const money = (kopecks: number) => new Intl.NumberFormat('ru-RU', {
-  style: 'currency', currency: 'RUB', maximumFractionDigits: 2,
+  style: 'currency', currency: 'RUB', minimumFractionDigits: 0, maximumFractionDigits: 2,
 }).format(kopecks / 100);
 
 export function makeDemo(scenario: DemoCase, now = Date.now()): DemoState {

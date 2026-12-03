@@ -771,7 +771,8 @@ if (demoStatus) {
     });
     form.addEventListener('submit', event => {
       if (sending) { event.preventDefault(); return; }
-      if (event.submitter?.dataset.operation === 'example' && !window.confirm('Заменить исходные данные вымышленным примером? Ручной текст объявления сохранится.')) { event.preventDefault(); return; }
+      const hasInput = ['campaignName', 'description', 'url', 'region', 'goal', 'offer0', 'offer1', 'offer2'].some(name => String(form.elements.namedItem(name)?.value ?? '').trim().length > 0);
+      if (event.submitter?.dataset.operation === 'example' && hasInput && !window.confirm('Заменить исходные данные вымышленным примером? Ручной текст объявления сохранится.')) { event.preventDefault(); return; }
       if (adStep && !adStep.submit(event.submitter)) { event.preventDefault(); return; }
       dirty = true; recovery.hidden = true; remember(); sending = true;
       if (!event.submitter?.hasAttribute?.('data-research-submit')) form.setAttribute('aria-busy', 'true');
@@ -862,7 +863,8 @@ if (demoStatus) {
   });
   form.addEventListener('submit', event => {
     if (submitting) { event.preventDefault(); return; }
-    if (event.submitter?.dataset.operation === 'example' &&
+    const hasInput = ['description', 'url', 'region', 'budget'].some(name => String(form.elements.namedItem(name)?.value ?? '').trim().length > 0);
+    if (event.submitter?.dataset.operation === 'example' && hasInput &&
         !window.confirm('Заменить исходные данные тестовым примером? Несохранённое описание, адрес, география и бюджет будут заменены. Ваши формулировки объявления останутся.')) {
       event.preventDefault(); return;
     }

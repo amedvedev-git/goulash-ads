@@ -47,7 +47,7 @@ test('E3 HTTP: separate real scopes, error and retained input; autonomous closed
   assert.match(automation,/href="\/results"[^>]*>Результаты/);
   assert.doesNotMatch(automation,/aria-current="page">Автоматика/);
   const navigation = automation.match(/<nav class="nav" aria-label="Разделы">([\s\S]*?)<\/nav>/)![1];
-  assert.deepEqual([...navigation.matchAll(/>([^<]+)<\/a>/g)].map(match => match[1]), ['Рабочий стол', 'Кампании', 'Подключения']);
+  assert.deepEqual([...navigation.matchAll(/>([^<]+)<\/a>/g)].map(match => match[1]), ['Рабочий стол', 'Кампании', 'Результаты', 'История', 'Подключения']);
   const operation=x.db.operationsView(x.owner).result!,historyCount=x.db.readHistory(x.owner).length;
   const history = await get('/history');
   assert.match(history,/Почему остановили[\s\S]*?Куда ушёл остаток[\s\S]*?816,66[\s\S]*?Общий бюджет/);
