@@ -155,7 +155,7 @@ export function createCampaignPlanStore(db: DatabaseSync) {
             // Legacy runs used one request. Pending runs reserve both slots before contacting the provider.
             const recent = db.prepare("SELECT SUM(COALESCE(json_extract(payload,'$.attempts[0].wordingRequests'),1)) AS count FROM campaign_strategy_runs WHERE owner=? AND json_extract(payload,'$.kind')='wording' AND json_extract(payload,'$.attempts[0].at')>=?")
               .get(owner, new Date(Date.now() - 86400000).toISOString());
-            if (Number(recent?.count) + (run.attempts[0].wordingRequests ?? 1) > 5) throw new DirectError('Доступно до пяти запросов к DeepSeek за 24 часа. Для генерации и проверки нужны два свободных запроса. Вернитесь позже или введите текст вручную.');
+            if (Number(recent?.count) + (run.attempts[0].wordingRequests ?? 1) > 12) throw new DirectError('Доступно до 12 запросов к DeepSeek за 24 часа. Для генерации и проверки нужны два свободных запроса. Вернитесь позже или введите текст вручную.');
           }
           db.prepare('INSERT INTO campaign_strategy_runs(owner,id,revision,payload,campaign_id) VALUES(?,?,1,?,?)')
             .run(owner, run.id, JSON.stringify(run), campaignId);

@@ -47,7 +47,13 @@ export function wordingCandidates(value: unknown, description: string): WordingV
   function checkVariant(row: WordingVariant): WordingVariant | string {
     if (!row || !text(row.title, campaignLimits.title) || !text(row.adText, campaignLimits.adText))
       return 'Заголовок или текст DeepSeek не подходит для объявления по формату или длине.';
-    if (!strings(row.evidence, 3, 240) || !row.evidence.length || row.evidence.some(q => !description.includes(q)))
+    const normalizedDescription = normalize(description);
+    const quoteMatches = (q: string) => {
+      if (description.includes(q)) return true;
+      const normQ = normalize(q);
+      return normQ.length > 0 && normalizedDescription.includes(normQ);
+    };
+    if (!strings(row.evidence, 3, 240) || !row.evidence.length || row.evidence.some(q => !quoteMatches(q)))
       return 'Цитаты DeepSeek не совпали с описанием бизнеса.';
     const citedNumbers = new Set(row.evidence.flatMap(numbers));
     if ([...numbers(row.title), ...numbers(row.adText)].some(n => !sourceNumbers.has(n) || !citedNumbers.has(n)))
@@ -143,16 +149,35 @@ export function resolveAiConfig(env: { GOULASH_AI_MODEL?: string; GOULASH_AI_END
   return { model, endpoint: parsed.href };
 }
 
+const retryableConnectCodes = new Set(['UND_ERR_CONNECT_TIMEOUT', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN']);
+function isRetryableConnectError(error: unknown) {
+  const code = (error as { cause?: { code?: unknown } })?.cause?.code;
+  return error instanceof TypeError && typeof code === 'string' && retryableConnectCodes.has(code);
+}
+
 export function createPhraseIntelligence(apiKey: string, request: typeof fetch = fetch, report?: (meta: { model?: string; usage?: unknown }) => void,
   config?: Partial<AiProviderConfig>): PhraseIntelligence {
   const resolved = resolveAiConfig({ GOULASH_AI_MODEL: config?.model, GOULASH_AI_ENDPOINT: config?.endpoint });
   async function json(prompt: string, input: unknown, maxTokens: number, meta?: (value: ProviderMeta) => void, timeout = 45000) {
-    const response = await request(resolved.endpoint, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: resolved.model, thinking: { type: 'disabled' }, response_format: { type: 'json_object' },
-        temperature: 0, max_tokens: maxTokens, messages: [{ role: 'system', content: prompt }, { role: 'user', content: JSON.stringify(input) }] }),
-    });
+    const payload = JSON.stringify({ model: resolved.model, thinking: { type: 'disabled' }, response_format: { type: 'json_object' },
+      temperature: 0, max_tokens: maxTokens, messages: [{ role: 'system', content: prompt }, { role: 'user', content: JSON.stringify(input) }] });
+    let response: Response;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        response = await request(resolved.endpoint, {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: payload,
+        });
+        break;
+      } catch (error) {
+        if (attempt === 0 && isRetryableConnectError(error)) {
+          await new Promise(resolve => setTimeout(resolve, 300));
+          continue;
+        }
+        throw error;
+      }
+    }
     if (!response.ok || !response.body) { await response.body?.cancel(); throw new DirectError(`Смысловой разбор недоступен (HTTP ${response.status}).`); }
     const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let size = 0;
     try {
@@ -167,10 +192,10 @@ export function createPhraseIntelligence(apiKey: string, request: typeof fetch =
     return JSON.parse(result.message.content);
   }
   return {
-    async wording(description, meta) { return json(wordingPrompt, { description }, 1500, meta, 20000); },
+    async wording(description, meta) { return json(wordingPrompt, { description }, 1500, meta, 30000); },
     async reviewWording(description, candidates, meta) {
       const input = { description, candidates: candidates.map((row, i) => ({ id: i + 1, ...row })) };
-      return json(wordingReviewPrompt, input, 200, meta, 20000);
+      return json(wordingReviewPrompt, input, 500, meta, 30000);
     },
     async explainOptimization(input) { return json(explanationPrompt, input, 100, undefined, 20000); },
     async groundedJudge(draft, profile, candidates, meta) {

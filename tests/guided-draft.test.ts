@@ -610,7 +610,7 @@ test('повтор после отказа учитывает суточный �
     ...rev(), retryWordingRun, ...allowWording,
   }, alice);
   let retry = '';
-  for (let count = 1; count <= 4; count++) {
+  for (let count = 1; count <= 11; count++) {
     assert.equal((await request(retry)).status, 303);
     const page = await (await x.get(path, alice)).text();
     assert.match(page, /DeepSeek не предложил объявление/);
@@ -620,10 +620,10 @@ test('повтор после отказа учитывает суточный �
   }
   const limited = await request(retry);
   assert.ok(limited.status >= 400);
-  assert.match(await limited.text(), /до пяти запросов/);
+  assert.match(await limited.text(), /до 12 запросов/);
   assert.equal((await x.post('/preparation/back', { ...rev(), step: '1' }, alice)).status, 303);
   assert.match(await (await x.get(path, alice)).text(), /<textarea[^>]+name="description"/);
-  assert.equal(calls, 4);
+  assert.equal(calls, 11);
 });
 
 test('при незавершённой смысловой проверке форма не выдаёт непроверенный текст и не оплачивает повтор', async t => {
@@ -673,4 +673,50 @@ test('DeepSeek: намерение переживает параллельное
   assert.equal((await x.post('/preparation/back', { ...rev(), step: '3' }, alice)).status, 303);
   assert.equal((await request()).status, 303);
   assert.equal(calls, 1);
+});
+
+test('DeepSeek: сетевой сбой показывает ясную причину, разрешает явный повтор и не ломается на регистре цитаты', async t => {
+  assert.equal(wordingCandidates({ variants: [{ title: 'Доставка роллов', adText: 'Узнайте условия доставки роллов', evidence: ['доставка роллов'] }] }, 'Доставка роллов').length, 1);
+  assert.throws(() => wordingCandidates({ variants: [{ title: 'Доставка роллов', adText: 'Узнайте условия доставки', evidence: ['...'] }] }, 'Доставка роллов'), /Цитаты DeepSeek/);
+
+  let fetchCalls = 0;
+  const connectErr = Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } });
+  const retryingClient = createPhraseIntelligence('test-key', async () => {
+    fetchCalls++;
+    if (fetchCalls === 1) throw connectErr;
+    return Response.json({ model: 'deepseek-flash', choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ variants: [{ title: 'Доставка роллов', adText: 'Узнайте условия доставки роллов', evidence: ['Доставка роллов'] }] }) } }] });
+  });
+  const recovered = await retryingClient.wording!('Доставка роллов');
+  assert.equal(fetchCalls, 2);
+  assert.equal(wordingCandidates(recovered, 'Доставка роллов').length, 1);
+
+  let httpCalls = 0;
+  const failingHttp = createPhraseIntelligence('test-key', async () => { httpCalls++; return new Response('err', { status: 502 }); });
+  await assert.rejects(() => failingHttp.wording!('Доставка роллов'), /HTTP 502/);
+  assert.equal(httpCalls, 1);
+
+  let wordingCalls = 0;
+  const x = await fixture(t, async () => {
+    wordingCalls++;
+    if (wordingCalls === 1) throw connectErr;
+    return { variants: [{ title: 'Доставка роллов', adText: 'Узнайте условия доставки роллов', evidence: ['доставка роллов'] }] };
+  }, undefined, async () => ({ decisions: [{ id: 1, verdict: 'keep' }] }));
+  const alice = await x.login('a');
+  const { path, ad, rev } = await x.start(alice, 'Роллстар', x.owner, 'Доставка роллов', 'Заказ роллов');
+  const first = await x.post('/preparation/wording', { ...rev(), ...allowWording }, alice);
+  assert.equal(first.status, 502);
+  const failedPage = await first.text();
+  assert.match(failedPage, /DeepSeek не ответил вовремя \(ошибка связи\)/);
+  assert.match(failedPage, /Запросить ещё раз/);
+  assert.equal(x.db.readRuns(x.owner, ad)[0].attempts[0].status, 'unknown');
+  // Повторный POST без retryWordingRun не отправляет дублирующий запрос.
+  assert.equal((await x.post('/preparation/wording', { ...rev(), ...allowWording }, alice)).status, 303);
+  assert.equal(wordingCalls, 1);
+  // Явный повтор через кнопку «Запросить ещё раз» успешен.
+  const retryId = required(failedPage, 'retryWordingRun');
+  assert.equal((await x.post('/preparation/wording', { ...rev(), retryWordingRun: retryId, ...allowWording }, alice)).status, 303);
+  assert.equal(wordingCalls, 2);
+  const okPage = await (await x.get(path, alice)).text();
+  assert.match(okPage, /Узнайте условия доставки роллов/);
+  assert.match(okPage, /Использовать вариант 1/);
 });

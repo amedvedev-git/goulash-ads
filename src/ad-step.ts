@@ -82,6 +82,7 @@ export function renderAdStep(view: PreparationView, direct: DirectView | undefin
     : candidates.length ? 'Подбор завершён' : 'Подбор завершён без подходящих фраз' : run ? 'Прежний подбор относится к другим условиям' : '';
   const wording = view.wordingVariants, wordingAttempt = view.wordingRun?.attempts[0];
   const rejected = wordingAttempt?.status === 'rejected';
+  const canRetryWording = Boolean(wordingAttempt && ['rejected', 'failed', 'unknown'].includes(wordingAttempt.status));
   const requestWording = (label: string) => check('wordingConsent', 'Разрешаю отправить описание в DeepSeek (до 2 запросов из лимита сервиса): первый подготовит варианты объявлений, второй сверит их с описанием бизнеса.', 'generate-and-review')
     + post('wording', label, false, ' formnovalidate');
   const variants = !p.guided ? '' : `<details class="wording-card"${wording || wordingAttempt ? ' open' : ''}><summary>Варианты текста с ИИ</summary>
@@ -92,8 +93,8 @@ export function renderAdStep(view: PreparationView, direct: DirectView | undefin
       <button class="secondary" type="submit" name="variant" value="${index}" formaction="/preparation/use-wording" formnovalidate>Использовать вариант ${index + 1}</button></li>`).join('')}</ul>`
       : wordingAttempt ? `<p role="status">${wordingAttempt.status === 'pending' ? 'Ожидается ответ DeepSeek. Проверьте позже; текст можно заполнить вручную.' : e(wordingAttempt.error ?? 'Ответ не подтверждён. Продолжите вручную.')}</p>
         ${wordingAttempt.status === 'pending' ? `<a class="inline-link" href="${campaignHref}">Проверить состояние</a>` : ''}
-        ${rejected ? `<p>Добавьте в описание конкретный товар или условие заказа. Можно также ввести объявление вручную.</p>
-          ${post('back', 'Дополнить описание', false, ' name="step" value="1" formnovalidate')}
+        ${canRetryWording ? `${rejected ? `<p>Добавьте в описание конкретный товар или условие заказа. Можно также ввести объявление вручную.</p>
+          ${post('back', 'Дополнить описание', false, ' name="step" value="1" formnovalidate')}` : ''}
           ${view.wordingAvailable ? `<input type="hidden" name="retryWordingRun" value="${e(view.wordingRun!.id)}">${requestWording('Запросить ещё раз')}` : ''}` : ''}`
       : view.wordingAvailable ? `<p>DeepSeek подготовит до двух вариантов по описанию бизнеса.</p>${requestWording('Подготовить варианты')}`
       : '<p>ИИ помощник недоступен для этого кабинета.</p><p>Используйте текст из описания или напишите свой.</p>'}

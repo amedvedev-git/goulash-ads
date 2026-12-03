@@ -393,7 +393,8 @@ export function createPreparationService(db: ReturnType<typeof openDatabase>, in
         if (one(form, 'wordingConsent') !== 'generate-and-review') throw new DirectError('Подтвердите до двух платных запросов для генерации и проверки объявлений в актуальной форме.');
         const retryOf = one(form, 'retryWordingRun');
         if (retryOf && !previous) return show(409, 'Описание изменилось. Откройте актуальную форму запроса.');
-        const retry = previous?.attempts[0]?.status === 'rejected' && retryOf === previous.id;
+        const retryableStatus = previous?.attempts[0]?.status;
+        const retry = (retryableStatus === 'rejected' || retryableStatus === 'failed' || retryableStatus === 'unknown') && retryOf === previous?.id;
         if (previous && !retry) return hash(p) === hash(before.value) ? show(200, 'Показана сохранённая попытка. Второй запрос не отправлялся.')
           : show(409, 'Варианты уже запрошены. Текущий ввод остался в редакторе.');
         const attempt: Attempt = { id: randomUUID(), kind: 'wording', input: { description: p.input.description, promptVersion: wordingPromptVersion },
@@ -420,8 +421,16 @@ export function createPreparationService(db: ReturnType<typeof openDatabase>, in
           const rejected = error instanceof WordingValidationError || error instanceof SyntaxError;
           status = rejected ? 200 : 502;
           attempt.status = rejected ? 'rejected' : failure(error);
-          attempt.error = error instanceof DirectError ? error.message : error instanceof SyntaxError
-            ? 'DeepSeek вернул нечитаемый ответ. Проверенных вариантов нет.' : 'Ответ DeepSeek не подтверждён. Введите текст вручную.';
+          const isTimeout = error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name);
+          const isNetwork = error instanceof TypeError && /fetch failed/i.test(error.message);
+          attempt.error = error instanceof DirectError ? error.message
+            : error instanceof SyntaxError ? 'DeepSeek вернул нечитаемый ответ. Проверенных вариантов нет.'
+            : isTimeout || isNetwork ? 'DeepSeek не ответил вовремя (ошибка связи). Повторите запрос или введите текст вручную.'
+            : 'Ответ DeepSeek не подтверждён. Введите текст вручную.';
+          if (!rejected) {
+            const causeCode = (error as { cause?: { code?: unknown } })?.cause?.code;
+            console.error(`[wording] ${attempt.status} name=${error instanceof Error ? error.name : typeof error} code=${typeof causeCode === 'string' ? causeCode : 'none'} req=${attempt.wordingRequests ?? 1}`);
+          }
           run.status = 'stopped';
         }
         attempt.finishedAt = new Date().toISOString();
