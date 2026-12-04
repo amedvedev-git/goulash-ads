@@ -91,10 +91,10 @@ test('UI регрессия аудита: /campaigns показывает бюд
   assert.equal(money(23333), '233,33\u00a0₽');
 });
 
-test('renderPage: внешний CSS с хешем, favicon, OAuth-навигация 5 разделов, /pilot без campaign-workspace и кнопка входа на /how-it-works', () => {
+test('renderPage: инлайн-CSS (устойчив к блокировщикам на ads.*), favicon, OAuth-навигация 5 разделов, /pilot без campaign-workspace и кнопка входа на /how-it-works', () => {
   const html = renderPage(undefined, '', false, true, 'Иван', { input: emptyCampaign, revision: 0 }, undefined, { section: 'overview' });
-  assert.match(html, new RegExp(`<link rel="stylesheet" href="/assets/app\\.css\\?v=${stylesHash}">`));
-  assert.doesNotMatch(html, /<style>/);
+  assert.ok(html.includes(`<style>${styles}</style>`));
+  assert.doesNotMatch(html, /<link rel="stylesheet" href="\/assets\/app\.css/);
   assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="\/assets\/favicon\.svg">/);
   assert.match(html, /<title>Рабочий стол · Goulash Реклама<\/title>/);
   const nav = html.match(/<nav class="nav" aria-label="Разделы">([\s\S]*?)<\/nav>/)![1];
@@ -111,7 +111,7 @@ test('renderPage: внешний CSS с хешем, favicon, OAuth-навига�
       state: { phase: 'draft', history: [] },
     },
   });
-  assert.doesNotMatch(pilotHtml, /campaign-workspace/);
+  assert.doesNotMatch(pilotHtml, /class="campaign-workspace"/);
   assert.equal((pilotHtml.match(/<h1\b/g) ?? []).length, 1);
 });
 

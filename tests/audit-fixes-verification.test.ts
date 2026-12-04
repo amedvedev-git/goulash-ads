@@ -194,14 +194,15 @@ test('GUARD-HTTP: /assets/app.css?v=wrong -> no-cache, /assets/favicon.svg heade
   assert.equal(svgFav.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(await svgFav.text(), faviconSvg);
 
-  // localPreview.formPrefix не ломает <link href="/assets/app.css?v=..."> и /pilot?ad=...
+  // localPreview.formPrefix не ломает инлайн-<style> и /pilot?ad=...
   const login = await fetch(`${origin}/fixture-login/a?return=pilot`, { redirect: 'manual' });
   const cookie = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
   const pilotRes = await fetch(`${origin}${login.headers.get('location')}`, { headers: { cookie } });
   assert.equal(pilotRes.status, 200);
   const pilotHtml = await pilotRes.text();
-  assert.match(pilotHtml, new RegExp(`href="/assets/app\\.css\\?v=${stylesHash}"`));
+  assert.ok(pilotHtml.includes(`<style>${styles}</style>`));
+  assert.doesNotMatch(pilotHtml, /<link rel="stylesheet" href="\/assets\/app\.css/);
   assert.match(pilotHtml, /action="\/_preview\/training\//);
-  assert.doesNotMatch(pilotHtml, /campaign-workspace/);
+  assert.doesNotMatch(pilotHtml, /class="campaign-workspace"/);
   assert.equal((pilotHtml.match(/<h1\b/g) ?? []).length, 1);
 });

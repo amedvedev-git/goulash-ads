@@ -3,7 +3,7 @@ import type { CampaignDraft, CampaignView } from './campaign.ts';
 import { escapeHtml as e, renderHistory } from './operations-page.ts';
 import { providerEntries } from './operations-journal.ts';
 import type { OperationsView } from './operations.ts';
-import { stylesHash } from './ui-style.ts';
+import { styles } from './ui-style.ts';
 import { renderDirect } from './direct-page.ts';
 import type { DirectView } from './direct.ts';
 import { renderDirectConnect } from './direct-connect-page.ts';
@@ -200,7 +200,7 @@ export function renderPage(value: string | undefined, message = '', isError = fa
     ? renderCampaignHeader(context) + `<div class="campaign-workspace">${renderCampaignTabs(context)}<section data-campaign-panel aria-labelledby="campaign-tab-${context.tab}" tabindex="-1">${paneHeading}${pageNotice}${body}</section></div>`
     : pageNotice + body;
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#040406"><title>${e(title)} · Goulash Реклама</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/app.css?v=${stylesHash}"><script src="/assets/ui-client.js" defer></script>${section === 'connections' ? '<script src="/assets/connection-client.js" defer></script>' : ''}</head><body data-scope="${e(options.scope ?? 'anonymous')}">
+    <meta name="theme-color" content="#040406"><title>${e(title)} · Goulash Реклама</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><style>${styles}</style><script src="/assets/ui-client.js" defer></script>${section === 'connections' ? '<script src="/assets/connection-client.js" defer></script>' : ''}</head><body data-scope="${e(options.scope ?? 'anonymous')}">
     <a class="skip" href="#main">К содержимому</a><header class="topbar"><div class="topbar-inner">
       <a class="brand" href="${routes.overview}" aria-label="Реклама — ${oauth ? 'рабочий стол' : 'обзор'}"><span class="mark" aria-hidden="true">${'<i></i>'.repeat(9)}</span>Реклама</a>
       ${campaign ? `<nav class="nav" aria-label="Разделы">${(oauth ? accountNavigation : navigation).map(([key, url, label]) => `<a${key === 'connections' ? ' data-campaign-connection' : ''} href="${key === 'connections' ? e(connectionTarget) : url}"${(context ? 'campaign' : section) === key ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>` : ''}
